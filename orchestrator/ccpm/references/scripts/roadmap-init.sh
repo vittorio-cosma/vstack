@@ -1,0 +1,98 @@
+#!/bin/bash
+# roadmap-init.sh — idempotent bootstrap of the Vstack Roadmap GitHub Project.
+#
+# Creates (or reuses) a user-owned Project v2 titled "Vstack Roadmap" and ensures it has
+# two DATE fields, "Start" and "Target", that the orchestrator reads to render the gantt
+# (roadmap.sh). Writes .claude/roadmap.json in the current repo so roadmap.sh and the
+# epic-sync step find the project without re-discovering it.
+#
+# Projects v2 are free on user/org accounts, but gh needs the `project` OAuth scope:
+#   gh auth refresh -s project --hostname github.com      # one-time, interactive
+#
+# Safe to run repeatedly — it never creates a second project or duplicate fields.
+#
+# Env knobs:
+#   ROADMAP_OWNER          owner login (default: @me)
+#   ROADMAP_PROJECT_TITLE  project title (default: "Vstack Roadmap")
+
+set -uo pipefail
+OWNER="${ROADMAP_OWNER:-@me}"
+TITLE="${ROADMAP_PROJECT_TITLE:-Vstack Roadmap}"
+
+command -v gh >/dev/null 2>&1 || { echo "❌ gh CLI not found."; exit 1; }
+command -v jq >/dev/null 2>&1 || { echo "❌ jq not found (needed to parse gh JSON)."; exit 1; }
+
+# Scope preflight — one clear instruction if the token can't touch Projects.
+if ! gh project list --owner "$OWNER" --limit 1 >/dev/null 2>&1; then
+  echo "❌ gh cannot access Projects for owner '$OWNER'."
+  echo "   Grant the Projects scope once (interactive), then re-run this script:"
+  echo "     gh auth refresh -s project --hostname github.com"
+  exit 1
+fi
+
+# Find or create the project by exact title. Capture BOTH the number (for humans/CLI
+# discovery) and the node id PVTP_… (required by item-edit --project-id).
+proj_json=$(gh project list --owner "$OWNER" --format json --limit 100)
+num=$(echo "$proj_json" | jq -r --arg t "$TITLE" '.projects[]? | select(.title==$t) | .number' | head -1)
+pid=$(echo "$proj_json" | jq -r --arg t "$TITLE" '.projects[]? | select(.title==$t) | .id'     | head -1)
+if [ -z "$num" ]; then
+  created=$(gh project create --owner "$OWNER" --title "$TITLE" --format json)
+  num=$(echo "$created" | jq -r '.number')
+  pid=$(echo "$created" | jq -r '.id')
+  [ -n "$num" ] && [ "$num" != "null" ] || { echo "❌ project create did not return a number."; exit 1; }
+  echo "✅ Created GitHub Project #$num — \"$TITLE\""
+else
+  echo "• GitHub Project #$num — \"$TITLE\" already exists"
+fi
+
+# Ensure a DATE field exists (idempotent).
+ensure_date_field() {
+  local name="$1"
+  if gh project field-list "$num" --owner "$OWNER" --format json \
+       | jq -e --arg n "$name" '.fields[]? | select(.name==$n)' >/dev/null 2>&1; then
+    echo "• Field \"$name\" already present"
+  else
+    gh project field-create "$num" --owner "$OWNER" --name "$name" --data-type DATE >/dev/null \
+      && echo "✅ Created DATE field \"$name\"" \
+      || { echo "❌ Could not create field \"$name\"."; exit 1; }
+  fi
+}
+ensure_date_field "Start"
+ensure_date_field "Target"
+
+# Resolve the DATE field node ids PVTF_… (required by item-edit --field-id; there is NO
+# --field-by-name flag in gh — confirmed against gh 2.92.0).
+fields_json=$(gh project field-list "$num" --owner "$OWNER" --format json)
+start_fid=$(echo "$fields_json"  | jq -r '.fields[]? | select(.name=="Start")  | .id' | head -1)
+target_fid=$(echo "$fields_json" | jq -r '.fields[]? | select(.name=="Target") | .id' | head -1)
+
+# Cache the project coordinates for roadmap.sh / epic sync (repo-local). Store the node ids
+# so date-setting never has to re-resolve them.
+mkdir -p .claude
+cat > .claude/roadmap.json <<EOF
+{
+  "project_number": $num,
+  "project_id": "$pid",
+  "owner": "$OWNER",
+  "title": "$TITLE",
+  "start_field": "Start",
+  "target_field": "Target",
+  "start_field_id": "$start_fid",
+  "target_field_id": "$target_fid"
+}
+EOF
+echo "✅ Wrote .claude/roadmap.json (project #$num, id $pid)"
+echo
+echo "Next: sync an epic (it is auto-added to the project), then set its dates. gh identifies"
+echo "the project and fields by NODE ID (PVTP_…/PVTF_…), not by number or name — the ids are"
+echo "cached in .claude/roadmap.json. Resolve the epic's item id from its issue url, then:"
+cat <<'RECIPE'
+  cfg=.claude/roadmap.json
+  PID=$(jq -r .project_id "$cfg"); SFID=$(jq -r .start_field_id "$cfg"); TFID=$(jq -r .target_field_id "$cfg")
+  NUM=$(jq -r .project_number "$cfg"); OWN=$(jq -r .owner "$cfg")
+  ITEM=$(gh project item-list "$NUM" --owner "$OWN" --format json \
+           | jq -r --arg u "<epic_issue_url>" '.items[] | select(.content.url==$u) | .id')
+  gh project item-edit --project-id "$PID" --id "$ITEM" --field-id "$SFID" --date 2026-12-21
+  gh project item-edit --project-id "$PID" --id "$ITEM" --field-id "$TFID" --date 2027-01-15
+RECIPE
+echo "Render the roadmap any time with:  /sync   (or: bash \"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/roadmap.sh\")"

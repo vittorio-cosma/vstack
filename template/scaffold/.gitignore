@@ -1,0 +1,14 @@
+# Dependencies, build output, secrets
+node_modules/
+.next/
+.env*
+!.env.example
+
+# Claude Code session worktrees — full checkouts, never commit
+/.claude/worktrees/
+
+# Vstack roadmap: generated, account-specific GitHub Project id cache (regenerable via ccpm roadmap-init.sh)
+/.claude/roadmap.json
+
+# Finder litter
+.DS_Store

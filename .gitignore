@@ -1,0 +1,11 @@
+# Finder / Python litter
+.DS_Store
+__pycache__/
+
+# Per-agent worktrees (one per task; never committed)
+.claude/worktrees/
+
+# Local scratch
+/template/.tmp-bootstrap-test/
+/orchestrator/ccpm-workspace/
+/orchestrator/ccpm/evals/
