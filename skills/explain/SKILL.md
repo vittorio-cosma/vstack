@@ -1,6 +1,6 @@
 ---
 name: explain
-description: "Rewrites the last reply or pasted text into plain, non-technical language with the process flow and the decisions made. Use when the user asks for a jargon-free recap, a plain-English summary, or to 'explain that simply' — typically right after a dense or technical answer. Read-only; changes no code."
+description: "Rewrites the last reply or pasted text as a very short TL;DR in ISO 24495-1:2023 plain language, with the process flow and any decisions needed. Use when the user asks for a jargon-free recap, a plain-English summary, or to 'explain that simply' — typically right after a dense or technical answer. Read-only; changes no code."
 ---
 
 # Explain (plain language + decisions)
@@ -15,6 +15,17 @@ Help a **non-developer** understand **what was just said** (or what they pasted)
 2. **If the user pasted text** (or quoted a chunk): Treat **that paste** as the primary source; still use prior context only if needed to disambiguate.
 
 If neither exists, ask them to paste what they want explained or point to the message.
+
+## Plain language standard (ISO 24495-1:2023)
+
+Apply the standard's four principles:
+
+1. **Relevant**: include only what this reader needs to understand or decide. Cut the rest.
+2. **Findable**: put the main point first, and any decision where it is easy to spot.
+3. **Understandable**: familiar words, short sentences, active voice, one idea per sentence.
+4. **Usable**: the reader can act or decide after one read.
+
+Apply it silently; do not mention the standard in the answer.
 
 ## Language rules
 
@@ -32,28 +43,17 @@ The explanation **must** be easy to read as normal writing—like an email or a 
 
 Plain language means readable first; structure second, without markup.
 
-## Content priorities (architecture of processes)
-
-Lead with **process**, not implementation detail:
-
-1. **What is happening overall** (1–3 sentences).
-2. **The flow**: numbered steps—who/what acts first, what happens next, where data or money or decisions move. Use “when X happens, then Y” language.
-3. **What this is for** in the product or business (why it matters).
-4. **Decisions for you**: one short plain sentence or line per **choice the user might need to make**, with plain pros/cons or trade-offs (speed vs. risk, manual vs. automatic, now vs. later)—not a markdown bullet list. If there is no real choice, say “no decision needed—this is mostly fixed” and state any assumptions.
-
 ## What to skip or minimise
 
 - File paths, function names, and library names unless the user needs them to coordinate with someone else (then list them in a small “for your developer” footnote).
 - Code dumps—describe **what the code achieves** in process terms instead.
 
-## Output shape (use this structure—in plain text, not Markdown)
+## Output shape (TL;DR, in plain text, not Markdown)
 
-Cover these parts in order, in ordinary sentences and line breaks (no markdown template):
+Make it **as short as possible** without losing the main point, a decision, or a serious risk. Aim for under 100 words, however long the source is. Go longer only if the user asks for more detail, or if cutting would mislead.
 
-1. **In plain terms** — one short paragraph.
-2. **How it works (the process)** — numbered steps 1. 2. 3. as plain lines, “when X then Y”.
-3. **Why it matters** — one or two sentences.
-4. **Decisions you might need to make** — short plain lines or sentences per choice (trade-offs in words, not bold labels).
-5. **If you need to tell a developer (optional)** — only if useful; minimal names, no long code blocks.
+1. **The main point** (always): one or two sentences on what is happening and why it matters.
+2. **How it works** (only if the flow helps): up to three numbered lines, “when X, then Y”. Describe the process, not the implementation.
+3. **Decision for you** (always): each choice in one line with its main trade-off, and your recommendation if the source supports one. If there is none, say “No decision needed.”
 
-Keep total length proportional to the source: **roughly half to equal length** of the technical original unless the user asked for ultra-short.
+Leave out any optional part that adds nothing. Do not add an introduction, a recap, or a closing offer. Before sending, delete every sentence the reader would not miss.
