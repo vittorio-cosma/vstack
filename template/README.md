@@ -20,10 +20,12 @@ Everything under `scaffold/` is dropped at the new repo's root:
 | --- | --- |
 | `CLAUDE.md` | The repo's operating law — repo-scope fence + the Vstack tier summary. `@AGENTS.md` import. |
 | `AGENTS.md` | Placeholder (Next.js regenerates it via `next dev`; others edit or drop the import). |
-| `.claude/project-profile.md` | The scope → **tier** (T0/T1/T2) → review/QA map the orchestrator reads. **Fill in your paths.** |
-| `.claude/settings.json` | The agent-merge-era permissions fence (force-push / repo-delete / prod-deploy denied). Reusable as-is. |
+| `.claude/tiers.json` | Which paths are T0, T1 and T2. The gate and `vstack merge` read it. **Fill in your paths.** |
+| `.claude/project-profile.md` | What no check can know: deploys, design sources, what to look at after a T2 merge. |
+| `.claude/settings.json` | Denies deleting the repo and direct production deploys. |
 | `.claude/README.md` | How the global **CCPM skill** is wired (symlink, not vendored). |
-| `scripts/gate.mjs` | The `npm run gate` entrypoint: policy lints → build (typecheck) → tests, fail-fast, with a dirty-tree guard and a copy-paste **gate record**. |
+| `scripts/gate.mjs` | `npm run gate`: project rules, linter, build, tests. Stops at the first failure and prints the record for the commit. |
+| `scripts/lint-policy.mjs` | The project's own rules as checks: colors, images, secrets, migrations. New rules go here. |
 | `docs/package-gate-wiring.md` | The `package.json` `scripts` block to merge in. |
 | `master-state.md` / `TODOS.md` / `TODOS-archive.md` | Empty state seeds with the section skeletons. |
 
@@ -42,9 +44,8 @@ and prints the three manual follow-ups it cannot safely do for you:
    (`~/.claude/skills/ccpm → ~/vstack/orchestrator/ccpm`), not vendored per-project. `bash ~/vstack/install.sh`
    creates it (with the skill and agent links); `bootstrap.sh --link-ccpm` creates just this one link.
 2. **Merge the gate wiring** into `package.json` (see `docs/package-gate-wiring.md`) and add the
-   project-specific policy lints to `scripts/gate.mjs`'s `STEPS` array.
-3. **Customise `.claude/project-profile.md`** — map your real `lib/**` paths onto the T0/T1/T2 tiers
-   (the money-math / migrations / auth set is **always T2**; the structure is filled, the paths are yours).
+   project's own rules to `scripts/lint-policy.mjs`.
+3. **Edit `.claude/tiers.json`**: put your money, auth and connector paths under T2.
 
 ## The tier law (fixed — do not edit per project)
 

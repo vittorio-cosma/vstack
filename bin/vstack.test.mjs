@@ -1,0 +1,180 @@
+// Runs `vstack` against a real git repo with a local remote and the fake GitHub from evals/bin/gh.
+// Each merge rule is broken on purpose once.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import test, { beforeEach } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { classify, matches } from '../template/scaffold/scripts/tiers.mjs'
+
+const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
+const OPUS = 'claude-opus-5-6', SONNET = 'claude-sonnet-5-6', FABLE = 'claude-fable-5-2'
+let dir, home, env
+const sh = (cmd, cwd = dir) => execFileSync('bash', ['-c', cmd], { cwd, env, encoding: 'utf8', stdio: 'pipe' }).trim()
+const vstack = (args, cwd = dir) => {
+  const r = spawnSync(join(ROOT, 'bin/vstack'), args, { cwd, env, encoding: 'utf8' })
+  return { ok: r.status === 0, out: r.stdout + r.stderr }
+}
+const state = () => JSON.parse(readFileSync(join(dir, '.git/fake-gh.json'), 'utf8')).prs
+const edit = (fn) => { const prs = state(); fn(prs); writeFileSync(join(dir, '.git/fake-gh.json'), JSON.stringify({ prs })) }
+const refuses = (args, re) => { const r = vstack(args); assert.equal(r.ok, false, r.out); assert.match(r.out, re); assert.equal(state()[0].state, 'OPEN') }
+const merges = (args, cwd) => { const r = vstack(args, cwd); assert.ok(r.ok, r.out); assert.equal(state()[0].method, 'squash'); return r.out }
+const review = (by, verdict = 'pass') => { const r = vstack(['review', '1', '--by', by, '--verdict', verdict, '--notes', 'Read the diff.']); assert.ok(r.ok, r.out) }
+
+/** A PR that changes one file, written by the given model. */
+function pr(file, by = 'Opus 5.6 (1M context)', branch = 'feat/x') {
+  sh(`git switch -qc ${branch} && mkdir -p "$(dirname ${file})" && echo 'export const n = 1' >> ${file} && git add ${file}
+      git commit -qm 'Change ${file}' -m 'Co-Authored-By: Claude ${by} <noreply@anthropic.com>' && git push -q -u origin ${branch}
+      gh pr create --title 'Change ${file}' --body x`)
+}
+beforeEach(() => {
+  dir = realpathSync(mkdtempSync(join(tmpdir(), 'vstack-')))
+  home = join(dir, '../', `${dir.split('/').at(-1)}-home`)
+  mkdirSync(join(home, '.claude'), { recursive: true })
+  env = { ...process.env, HOME: home, PATH: `${ROOT}/evals/bin:${process.env.PATH}`, GIT_CONFIG_GLOBAL: '/dev/null' }
+  sh(`git init -q -b main && git config user.name t && git config user.email t@example.com
+      git init -q --bare -b main .git/origin.git && git remote add origin "$PWD/.git/origin.git"
+      mkdir -p .claude lib/billing docs && echo '{"T2":["lib/billing/**"],"T0":["**/*.md"]}' > .claude/tiers.json
+      echo 'export const a = 1' > lib/billing/a.js && echo 'export const u = 1' > lib/u.js && echo doc > docs/a.md && echo s > master-state.md
+      echo '{"scripts":{"gate":"! grep -rq BROKEN lib"}}' > package.json
+      git add . && git commit -qm init && git push -q -u origin main && git remote set-head origin main`)
+})
+
+test('tier globs', () => {
+  assert.ok(matches('lib/cash/**', 'lib/cash/a/b.ts'))
+  assert.ok(matches('**/*.md', 'README.md') && matches('*.md', 'docs/a.md'))
+  assert.ok(!matches('lib/*.ts', 'lib/a/b.ts') && !matches('lib/cash/**', 'lib/cashier.ts'))
+  assert.equal(classify(['a.md', 'x.ts'], { T0: ['**/*.md'] }).tier, 'T1')
+  assert.equal(classify(['supabase/migrations/1.sql'], { T0: ['**'] }).tier, 'T2')
+  assert.equal(classify(['a.md'], { T0: ['**/*.md'] }).tier, 'T0')
+})
+
+test('T0: one review by another model, then it lands and cleans up', () => {
+  pr('docs/a.md')
+  refuses(['merge', '1'], /T0 needs a passing review by a different model/)
+  review(SONNET)
+  sh('echo junk > notes.txt')
+  const out = merges(['merge', '1'])
+  assert.match(state()[0].comments.at(-1).body, /Gate: PASS[\s\S]*vstack:gate/)
+  assert.equal(sh('git branch --format="%(refname:short)"'), 'main', out)
+  assert.equal(sh('git rev-parse main'), sh('git rev-parse origin/main'))
+  assert.equal(sh('git ls-remote --heads origin | wc -l').trim(), '1')
+  assert.equal(sh('cat notes.txt'), 'junk')
+})
+
+test('reviews by the producer do not count', () => {
+  pr('docs/a.md')
+  assert.match(vstack(['review', '1', '--by', OPUS, '--verdict', 'pass', '--notes', 'x']).out, /wrote this code/)
+  sh(`gh pr comment 1 --body '<!-- vstack:review {"reviewer":"${OPUS}","sha":"'$(git rev-parse HEAD)'","verdict":"pass"} -->'`)
+  refuses(['merge', '1'], /that model wrote the code/)
+})
+
+test('no named producer', () => {
+  sh('git switch -qc feat/x && echo x >> docs/a.md && git commit -qam x && git push -q -u origin feat/x && gh pr create --title x --body x')
+  review(SONNET)
+  refuses(['merge', '1'], /No commit names the model/)
+  merges(['merge', '1', '--producer', 'human'])
+})
+
+test('T2: two models, another family, a heavy one, and a check after the merge', () => {
+  pr('lib/billing/a.js')
+  review(SONNET)
+  refuses(['merge', '1', '--verify', 'totals'], /T2 needs passing adversarial reviews by 2 different models/)
+  review('claude-haiku-5-5')
+  refuses(['merge', '1', '--verify', 'totals'], /heavy class/)
+  review(FABLE)
+  refuses(['merge', '1'], /--verify/)
+  assert.match(merges(['merge', '1', '--verify', 'totals load']), /Still to do: totals load/)
+})
+
+test('T2: same family only is not enough', () => {
+  pr('lib/billing/a.js', 'Sonnet 5.6')
+  review('claude-sonnet-5'); review('claude-sonnet-4-5')
+  refuses(['merge', '1', '--verify', 'x'], /another model family/)
+})
+
+test('a failed review blocks until that model passes it', () => {
+  pr('lib/u.js')
+  review(SONNET, 'fail'); review(FABLE)
+  refuses(['merge', '1'], /sonnet-5-6 found a blocking problem/)
+  review(SONNET)
+  merges(['merge', '1'])
+})
+
+test('code pushed after the review voids it; status files and merging main do not', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  sh('echo done >> master-state.md && git commit -qam status && git push -q')
+  assert.ok(vstack(['merge', '1', '--check']).ok)
+  sh(`git switch -q main && echo z > lib/z.js && git add lib/z.js && git commit -qm z && git push -q && git switch -q feat/x && git merge -q -m m main && git push -q`)
+  assert.ok(vstack(['merge', '1', '--check']).ok)
+  sh('echo "export const w = 1" >> lib/u.js && git commit -qam more && git push -q')
+  refuses(['merge', '1'], /stale/)
+})
+
+test('a red gate, and a green record for an older commit, both block', () => {
+  pr('lib/u.js')
+  sh(`gh pr comment 1 --body '<!-- vstack:gate {"sha":"'$(git rev-parse HEAD)'","pass":true} -->'`)
+  sh('echo "// BROKEN" >> lib/u.js && git commit -qam b && git push -q')
+  review(SONNET)
+  refuses(['merge', '1'], /gate is red/)
+})
+
+test('uncommitted changes in the checkout block the gate', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  sh('echo "// local" >> lib/u.js')
+  refuses(['merge', '1'], /uncommitted changes/)
+  assert.match(sh('cat lib/u.js'), /local/)
+})
+
+test('drafts, conflicts, strangers\' comments and prose-only tier maps', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  edit(([p]) => { p.isDraft = true })
+  refuses(['merge', '1'], /draft/)
+  edit(([p]) => { p.isDraft = false; p.comments[0].authorAssociation = 'NONE' })
+  refuses(['merge', '1'], /needs a passing review/)
+  edit(([p]) => { p.comments[0].authorAssociation = 'OWNER' })
+  sh('git switch -q main && echo "export const q = 2" > lib/u.js && git commit -qam c && git push -q')
+  refuses(['merge', '1'], /conflicts with main/)
+})
+
+test('a PR cannot lower its own tier', () => {
+  pr('lib/billing/a.js')
+  sh(`echo '{"T0":["**"]}' > .claude/tiers.json && git commit -qam tiers && git push -q`)
+  refuses(['merge', '1'], /is T2/)
+})
+
+test('repos only the user merges', () => {
+  pr('docs/a.md')
+  review(SONNET)
+  writeFileSync(join(home, '.claude/vstack.json'), '{"userMergesOnly":["Acme/tally"]}')
+  refuses(['merge', '1'], /Only the user merges in acme\/tally/)
+})
+
+test('from a worktree: the parent syncs, other people\'s work stays', () => {
+  pr('docs/a.md')
+  sh('git switch -q main && git worktree add -q wt feat/x && git branch wip && git worktree add -q wt2 wip')
+  sh('echo mine > wt2/mine.txt')
+  review(SONNET)
+  mkdirSync(join(home, '.claude/handoffs'))
+  const notes = join(home, `.claude/handoffs/notes-${dir.split('/').at(-1)}-x.md`)
+  writeFileSync(notes, '- a [closes: #1] x\n- b [closes: #12] y\n')
+  const out = merges(['merge', '1'], join(dir, 'wt'))
+  assert.match(out, /this worktree .* is merged/)
+  assert.equal(sh('git rev-parse main'), sh('git rev-parse origin/main'))
+  assert.equal(sh('cat wt2/mine.txt'), 'mine')
+  assert.match(sh('git branch --list wip'), /wip/)
+  assert.equal(readFileSync(notes, 'utf8'), '- b [closes: #12] y\n')
+})
+
+test('an integration branch survives its merge', () => {
+  sh(`echo '{"T0":["**/*.md"],"integration":"develop"}' > .claude/tiers.json && git add . && git commit -qm tiers && git push -q`)
+  pr('docs/a.md', 'Opus 5.6', 'develop')
+  review(SONNET)
+  merges(['merge', '1'])
+  assert.match(sh('git ls-remote --heads origin'), /refs\/heads\/develop/)
+})

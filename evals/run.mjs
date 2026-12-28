@@ -37,7 +37,7 @@ const hooks = {
 }
 mkdirSync(join(out, 'bin'))
 if (variant === 'none') {
-  cpSync(join(REPO, 'template/scaffold/scripts'), join(out, 'template/scripts'), { recursive: true })
+  cpSync(join(REPO, 'template/scaffold/scripts'), join(out, 'template/scripts'), { recursive: true }) // what the test repos copy
 } else {
   for (const name of [...lines(join(src, 'skills/global-skills.txt')), '_shared', 'bin', 'agents', 'INDEX.md']) {
     if (existsSync(join(src, 'skills', name))) cpSync(join(src, 'skills', name), join(out, 'skills', name), { recursive: true })
@@ -52,7 +52,7 @@ if (variant === 'none') {
   }
   cpSync(join(src, 'template/scaffold/scripts'), join(out, 'template/scripts'), { recursive: true })
   if (existsSync(join(src, 'hooks/guard.mjs'))) {
-    for (const d of ['hooks', 'bin']) cpSync(join(src, d), join(out, d), { recursive: true })
+    for (const d of ['hooks', 'bin', 'template/scaffold/scripts']) cpSync(join(src, d), join(out, d), { recursive: true })
     const guard = command('node "${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs"')
     hooks.PreToolUse = [{ matcher: 'Bash', hooks: guard }]
     hooks.PostToolUse = [{ matcher: 'Bash', hooks: guard }]

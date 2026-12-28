@@ -123,7 +123,7 @@ if [ ! -e "$CCPM_LINK" ]; then
   n=$((n + 1))
 fi
 echo "$n. Merge the gate wiring into package.json — see $TARGET/docs/package-gate-wiring.md —"
-echo "   then add your project's policy lints to the STEPS array in scripts/gate.mjs."; n=$((n + 1))
-echo "$n. Customise .claude/project-profile.md: map your real paths onto T0/T1/T2"
-echo "   (money math / migrations / auth are ALWAYS T2 — the structure is filled, the paths are yours)."; n=$((n + 1))
+echo "   then add your project's own rules to scripts/lint-policy.mjs."; n=$((n + 1))
+echo "$n. Edit .claude/tiers.json: put your money, auth and connector paths under T2."
+echo "   (Unlisted paths are T1. supabase/migrations is always T2.)"; n=$((n + 1))
 echo "$n. git init (if this is a fresh repo), then build before declaring the gate green."

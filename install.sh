@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # install.sh — wire this machine to this Vstack checkout.
 #
-# Creates symlinks only; never overwrites a real file or directory.
+# Creates symlinks and one hook entry; never overwrites a real file or directory.
 #   ~/skills                    -> <repo>/skills            (the stable address every skill uses)
 #   ~/.claude/skills/<name>     -> ~/skills/<name>          (each name in skills/global-skills.txt)
 #   ~/.claude/skills/ccpm       -> <repo>/orchestrator/ccpm (the orchestrator skill)
 #   ~/.claude/agents/<name>.md  -> ~/skills/agents/<name>.md (via skills/bin/install-agents.sh)
 #
+#   ~/.local/bin/vstack         -> <repo>/bin/vstack        (the merge and review command)
+#   ~/.claude/settings.json     gets the guard hook (hooks/guard.mjs); the old file is kept next to it
+#
 # Optional private overlay: if ~/vstack-private exists (or $VSTACK_PRIVATE), the skills and agents
-# named in its overlay-skills.txt / overlay-agents.txt are linked straight from that checkout.
+# named in its overlay-skills.txt / overlay-agents.txt are linked straight from that checkout, and its
+# vstack.json (repos where only the user merges) becomes ~/.claude/vstack.json.
 #
 # Idempotent: safe to re-run after pulling, or after adding a skill to global-skills.txt.
 # Usage: bash ~/vstack/install.sh
@@ -101,6 +105,13 @@ overlay() { # overlay <list> <subdir> <suffix> <dest dir>
 }
 overlay overlay-skills.txt skills "" "$HOME/.claude/skills"
 overlay overlay-agents.txt skills/agents .md "$HOME/.claude/agents"
+
+if [ -f "$PRIVATE/vstack.json" ]; then link "$PRIVATE/vstack.json" "$HOME/.claude/vstack.json"; fi
+
+mkdir -p "$HOME/.local/bin"
+link "$REPO/bin/vstack" "$HOME/.local/bin/vstack"
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "WARN: ~/.local/bin is not on your PATH, so \`vstack\` will not be found" >&2; warned=1 ;; esac
+node "$REPO/hooks/register.mjs" "$HOME/.claude/settings.json" "$REPO/hooks/guard.mjs"
 
 if [ "$warned" -eq 1 ]; then
   echo "done, with warnings (see above)"
