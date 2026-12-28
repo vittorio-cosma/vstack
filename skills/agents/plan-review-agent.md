@@ -105,7 +105,7 @@ Apply these to mechanical AskUserQuestion prompts (library choices, naming conve
 - Feasibility flags that block the plan from proceeding
 
 ### Write review output
-After each review skill completes, append a `## GSTACK REVIEW REPORT — <ReviewName>` section to the plan file with:
+After each review skill completes, append a `## VSTACK REVIEW REPORT — <ReviewName>` section to the plan file with:
 - Rating per dimension (when the skill produces one)
 - Key decisions made (with the principle applied)
 - Escalations deferred (items the user should decide at approval)

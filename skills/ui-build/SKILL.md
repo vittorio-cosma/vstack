@@ -19,7 +19,7 @@ Two modes — detected automatically from context.
 # Find the most recent approved design session for this project
 SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
 SLUG="${SLUG:-unknown}"
-_APPROVED=$(find ~/.gstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 2 2>/dev/null | sort -r | head -1)
+_APPROVED=$(find ~/.vstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 2 2>/dev/null | sort -r | head -1)
 _APPROVED_AGE=""
 if [ -n "$_APPROVED" ]; then
   _APPROVED_AGE=$(( $(date +%s) - $(stat -f %m "$_APPROVED" 2>/dev/null || echo 0) ))
@@ -94,7 +94,7 @@ All 4 must share:
 Save to:
 
 ```bash
-_OUT=~/.gstack/projects/$SLUG/designs/ui-build-$(date +%Y%m%d-%H%M)
+_OUT=~/.vstack/projects/$SLUG/designs/ui-build-$(date +%Y%m%d-%H%M)
 mkdir -p "$_OUT"
 # write option-a.html, option-b.html, option-c.html, option-d.html
 open "$_OUT"/option-a.html "$_OUT"/option-b.html "$_OUT"/option-c.html "$_OUT"/option-d.html
@@ -125,7 +125,7 @@ Only enter this mode after a design direction has been approved.
 
 ```bash
 cat "$_APPROVED" 2>/dev/null || \
-  find ~/.gstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -1 | xargs cat 2>/dev/null
+  find ~/.vstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -1 | xargs cat 2>/dev/null
 ```
 
 If no approved design exists, stop and say: "No approved design found. Run `/design-shotgun` first to choose a direction, then come back here to build it."

@@ -34,8 +34,8 @@ Its user-facing equivalent is **`/validate`**. All agents work the same way — 
 
 1. **Orchestration spine — Vstack** (`vittorio-cosma/vstack`, local clone `~/vstack`, the
    CCPM-derived orchestrator skill at `orchestrator/ccpm/`): PRD → epic → issues → parallel worktree
-   agents → the tiered landing pipeline. See `_shared/vstack-layer.md`. (The old gstack base
-   layer is gone — archive deleted 2026-12-14; every skill here is now self-contained.)
+   agents → the tiered landing pipeline. See `_shared/vstack-layer.md`. (The old
+   base layer is gone — archive deleted 2026-12-14; every skill here is now self-contained.)
 2. **Portable harness — `~/skills/`** (`skills/` in the same repo). The `/plan → reviews → /implement → /validate
    → /push → /merge` chain, single-sourced contracts in `_shared/`, and the subagent tier in `agents/`.
 3. **Global exposure — `~/.claude/skills/`.** Generic skills symlinked here become `/commands` in every repo.
@@ -218,7 +218,7 @@ Normative state machine: **`~/skills/_shared/workflow-harness.md`**; QA chain: *
 | `usage-pacer.md` | The L0 orchestrator's fleet-pacing function — rolling-window budget, shrink/defer/queue levers, never the separately-billed API. |
 | `project-state.md` | Master-state read/write contract for `/sync` + `/update-state`. |
 | `handoff-inbox.md` | Carry-forward "baton" contract — per-branch append-only notes; `/update-state` writes, `/sync` reads, `/merge` resolves on exact key. |
-| `vstack-layer.md` | The Vstack skill layer: gstack freeze superseded, self-contained ports, model-invocation law, moving pieces. |
+| `vstack-layer.md` | The Vstack skill layer: old freeze superseded, self-contained ports, model-invocation law, moving pieces. |
 
 ---
 

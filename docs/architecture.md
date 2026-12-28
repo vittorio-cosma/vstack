@@ -358,7 +358,7 @@ The template was distilled from the first (private) project wired to Vstack.
 
 The system was assembled 2026-12-20 → 2026-12-22. All steps of the original migration plan are
 complete: the global constitution rewritten; the CCPM skill taken in and its landing step
-replaced with the tiered pipeline; the skills made model-invokable and the old "gstack" layer
+replaced with the tiered pipeline; the skills made model-invokable and the old base layer
 retired (its archive was deleted 2026-12-14); the local gate built in the reference project; the
 meta-agents and the pacer stood up; the roadmap wired to a GitHub Project; the template
 extracted. On 2026-12-22 the three separate pieces (a public fork of CCPM, an unpublished skills

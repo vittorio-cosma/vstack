@@ -19,7 +19,7 @@ Before writing the doc, note which signals appeared this session (they feed "Wha
 
 ```bash
 SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-DIR=~/.gstack/projects/$SLUG && mkdir -p "$DIR"
+DIR=~/.vstack/projects/$SLUG && mkdir -p "$DIR"
 RAW_BRANCH=$(git branch --show-current 2>/dev/null || echo nobranch)
 BRANCH_SLUG=$(printf '%s' "$RAW_BRANCH" | tr '/' '-')
 DOC="$DIR/$(whoami)-$BRANCH_SLUG-design-$(date +%Y%m%d-%H%M%S).md"   # memo session: ...-memo-...
@@ -28,7 +28,7 @@ echo "DOC: $DOC"
 ```
 
 - **Lineage:** if a PRIOR design exists on this branch, add `Supersedes: {prior filename}` so revisions chain across sessions. `Supersedes:` links design docs only. Keep the doc's `Branch:` header as the raw branch name (slashes intact).
-- **Repo copy (dual-write):** inside a git repo, ALSO write the doc to `docs/designs/{topic-slug}.md` (memo: `docs/memos/{topic-slug}.md`, never `docs/designs/`) — visible, committable, team-shareable. The `~/.gstack` copy is still written (cross-session continuity depends on it). Before writing the repo copy, scan the exact bytes for secrets and customer identity: name customers by role or initials, drop deal amounts unless the founder said they're shareable. A read-only checkout, failed write, or privacy concern skips the repo copy with a one-line explanation — never blocks the handoff. Name the repo path in the handoff when it exists; that's the copy the user opens and commits.
+- **Repo copy (dual-write):** inside a git repo, ALSO write the doc to `docs/designs/{topic-slug}.md` (memo: `docs/memos/{topic-slug}.md`, never `docs/designs/`) — visible, committable, team-shareable. The `~/.vstack` copy is still written (cross-session continuity depends on it). Before writing the repo copy, scan the exact bytes for secrets and customer identity: name customers by role or initials, drop deal amounts unless the founder said they're shareable. A read-only checkout, failed write, or privacy concern skips the repo copy with a one-line explanation — never blocks the handoff. Name the repo path in the handoff when it exists; that's the copy the user opens and commits.
 - **Decision-record concision:** the doc is a decision record, not a transcript — one bullet per decision with its why; an approach ruled out during the session gets one line (name + rejection reason), never a resurrected section; omit empty template sections. Extra length must come from genuinely open questions, not template completeness.
 - **Cold-consumer check:** before drafting, model the next reader who opens this cold (a planner, teammate, or fresh agent session): what context ships with the doc vs stays trapped in this chat? Put the settled design, invariants, and concrete decisions up front — never session chronology. After drafting, re-read as the cold consumer and cut anything that only makes sense to someone who watched the chat ("as we discussed", "the earlier option", unexplained shorthand).
 
@@ -87,7 +87,7 @@ If this branch already has an approved memo whose action was a build, write a mi
 - **B) Revise** — which sections? Loop back, revise, re-present.
 - **C) Start over** — return to Phase 2; the file stays `Status: DRAFT` and never shadows an earlier APPROVED doc.
 
-Tell the user where it lives: "Design doc saved to {repo path if written, else the `~/.gstack` path}{' (cross-session copy in ~/.gstack)' when both}."
+Tell the user where it lives: "Design doc saved to {repo path if written, else the `~/.vstack` path}{' (cross-session copy in ~/.vstack)' when both}."
 
 ## Phase 6: Closing
 
