@@ -14,7 +14,7 @@ cat design-system/*/MASTER.md 2>/dev/null | head -120 || echo "NO_MASTER"
 ls components/ui/ 2>/dev/null | head -30 || echo "NO_COMPONENTS"
 ls public/brand/ 2>/dev/null || echo "NO_BRAND"
 SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-_PREV=$(find ~/.gstack/projects/${SLUG:-unknown}/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -3)
+_PREV=$(find ~/.vstack/projects/${SLUG:-unknown}/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -3)
 [ -n "$_PREV" ] && echo "PREVIOUS_SESSIONS:" && echo "$_PREV" || echo "NO_PREVIOUS_SESSIONS"
 ```
 
@@ -143,7 +143,7 @@ Output a complete scroll animation spec ready to hand to `/ui-build` BUILD mode.
 
 ```bash
 SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-_OUT=~/.gstack/projects/${SLUG:-unknown}/designs/$(date +%Y%m%d-%H%M)
+_OUT=~/.vstack/projects/${SLUG:-unknown}/designs/$(date +%Y%m%d-%H%M)
 mkdir -p "$_OUT"
 ```
 

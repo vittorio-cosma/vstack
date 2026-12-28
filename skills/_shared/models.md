@@ -1,6 +1,6 @@
 # Models — single source of truth for AI model IDs
 
-**This is the one "moving piece" that is expected to drift over time.** The retired gstack base
+**This is the one "moving piece" that is expected to drift over time.** The retired base
 layer and the workflow *functioning* are frozen; AI model IDs are the intended exception.
 Update model IDs **here** when models change — do not scatter new IDs across agents blindly.
 

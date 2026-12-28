@@ -17,7 +17,7 @@ Lightweight build chain for extending established UI. The visual direction is al
 ```bash
 SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
 SLUG="${SLUG:-unknown}"
-_APPROVED=$(find ~/.gstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -1)
+_APPROVED=$(find ~/.vstack/projects/$SLUG/designs/ -name "approved.json" -maxdepth 3 2>/dev/null | sort -r | head -1)
 [ -n "$_APPROVED" ] && echo "DIRECTION: $_APPROVED" || echo "NO_DIRECTION"
 cat design-system/*/MASTER.md 2>/dev/null | head -80 || echo "NO_MASTER"
 ls components/ui/ 2>/dev/null | head -30 || echo "NO_COMPONENTS"

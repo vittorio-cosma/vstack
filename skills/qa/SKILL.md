@@ -48,8 +48,9 @@ with a descriptive message (recommended), B) stash, run QA, pop the stash after,
 manual cleanup. Execute only the user's choice before continuing.
 
 ### 4. Report directory
-Create a fresh UTC-named run dir `.gstack/qa-reports/run-YYYYMMDDTHHMMSSZ/` (gitignored state
-path kept for continuity across tooling; add a suffix on collision). Use it as `REPORT_DIR`
+Create a fresh UTC-named run dir `.vstack/qa-reports/run-YYYYMMDDTHHMMSSZ/` (add a suffix on
+collision). It must stay untracked: if `git check-ignore -q .vstack/qa-reports/x` fails, append
+`.vstack/` to the file printed by `git rev-parse --git-path info/exclude`. Use it as `REPORT_DIR`
 (explicit caller paths win). Never overwrite prior reports, baselines, screenshots or
 exploration notes — if preserving them safely is impossible, report an output blocker instead
 of expanding write authority.

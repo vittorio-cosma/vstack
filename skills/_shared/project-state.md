@@ -12,7 +12,7 @@
 | **Deferred** | `TODOS.md` (repo root) | Multi-step backlog: How to apply / Blocked by / Priority — CEO-review option B lands here |
 | **Milestones** | `docs/product/roadmap.md` | Programme-level only when a session changes roadmap |
 | **History** | `TODOS-archive.md` | Completed or historical DONE blocks moved out of the active backlog |
-| **Vision (non-repo)** | `~/.gstack/projects/.../ceo-plans/` | **`/plan-ceo-review`** output — **not** a substitute for §3 |
+| **Vision (non-repo)** | `~/.vstack/projects/.../ceo-plans/` | **`/plan-ceo-review`** output — **not** a substitute for §3 |
 
 ---
 

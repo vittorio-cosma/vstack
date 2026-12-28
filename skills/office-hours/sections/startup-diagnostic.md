@@ -12,8 +12,8 @@ Before anything else (even the fully-formed-plan shortcut), ask this ONE questio
 - **Weak answer** → one more push: "How many target customers have you talked to in the last two weeks? Exact number." Then say plainly what you see: a pre-launch strategy, pricing or fundraising question can wait until one real person uses it.
 - **No real outcome** → this becomes a **memo session**: ask Q2 and Q3 below, then route to Phase 2C's discovery flow. A named payer or user outranks any conversation count and never takes the memo route.
 - **Intrapreneurs:** one internal user this week, or the sponsor's committed yes; a budget commitment stands in for payment.
-- **Open commitment:** if a prior session's approved doc (continuity store, `~/.gstack/projects/<slug>/`) set a KILL/CONTINUE date that has passed, open with the founder's own test ("Dec 1 passed: did anyone pay?") and apply their rule first.
-- **Privacy:** named customers and prices stay in the private `~/.gstack` copy only; repo copies and second-opinion summaries use roles or initials.
+- **Open commitment:** if a prior session's approved doc (continuity store, `~/.vstack/projects/<slug>/`) set a KILL/CONTINUE date that has passed, open with the founder's own test ("Dec 1 passed: did anyone pay?") and apply their rule first.
+- **Privacy:** named customers and prices stay in the private `~/.vstack` copy only; repo copies and second-opinion summaries use roles or initials.
 
 ## Operating principles (non-negotiable)
 

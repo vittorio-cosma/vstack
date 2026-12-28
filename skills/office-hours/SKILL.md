@@ -33,7 +33,7 @@ Memo sessions (no real outcome yet, or a pivot) run 1 → 2C → 3 → 4 (candid
 
    ```bash
    SLUG=$(basename "$(git rev-parse --show-toplevel 2>/dev/null || pwd)")
-   ls -t ~/.gstack/projects/"$SLUG"/*-design-*.md 2>/dev/null | head -5
+   ls -t ~/.vstack/projects/"$SLUG"/*-design-*.md 2>/dev/null | head -5
    ```
 
 3. Unless the goal is already stated, ask via AskUserQuestion: "What's your goal with this?" — Startup · Intrapreneurship · Pivot · Hackathon/demo · Open source/research · Learning · Having fun. Quote the user's own words when recommending an option, and note what the other modes would skip.
@@ -86,7 +86,7 @@ Runs when the reality check found no real outcome, the goal is a pivot, or the f
 After the first Phase 2 answer, extract 3-5 significant keywords from the problem statement and grep prior designs:
 
 ```bash
-grep -li "<kw1>\|<kw2>\|<kw3>" ~/.gstack/projects/"$SLUG"/*-design-*.md 2>/dev/null
+grep -li "<kw1>\|<kw2>\|<kw3>" ~/.vstack/projects/"$SLUG"/*-design-*.md 2>/dev/null
 ```
 
 On a hit: read the matching doc(s), summarize the overlap, and ask via AskUserQuestion — build on the prior design, or start fresh?
