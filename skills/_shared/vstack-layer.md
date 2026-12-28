@@ -7,8 +7,8 @@ The operating system for this skill tree is now **Vstack**:
 - **Orchestration spine:** the CCPM-derived orchestrator in the Vstack repo
   (`vittorio-cosma/vstack`, local clone `~/vstack`, skill at `orchestrator/ccpm/`). This skill
   tree is `skills/` in that same repo; `~/skills` is a symlink to it.
-- **Every skill in `~/skills` is self-contained.** Nothing delegates to an external
-  install, archive path, or helper binary. Skills formerly wrapping external playbooks were ported as
+- **Every skill in `~/skills` is self-contained.** Nothing delegates to the retired
+  base layer's install, archive or binaries. Skills formerly wrapping external playbooks were ported as
   distilled rewrites (2026-12-21) or retired (`/ship`, `/cso`).
 - **Skills are model-invokable.** `disable-model-invocation` is gone — the orchestrator (or the
   session carrying its authority) decides when skills fire, scaled to merge tier and the
