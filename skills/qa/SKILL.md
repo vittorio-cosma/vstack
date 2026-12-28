@@ -1,10 +1,12 @@
 ---
 name: qa
-description: "Test a running surface — site, API, CLI, background jobs, workers, webhooks — and fix what breaks: exploratory probe sweep, optional worst-case data pass, then a regression-test-first fix loop (failing test proves the defect before any repair, one commit per fix). Fire after meaningful feature work, before a tiered merge, or whenever asked to find and fix bugs."
+description: "Test a running site, API, CLI or job, and fix what breaks with a failing test first. Use when asked to find and fix bugs, or before landing a big feature."
 argument-hint: "[--quick | --exhaustive | --regression <baseline>]"
 ---
 
 # /qa: Test → Fix → Verify
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Part of the Vstack QA tail: the orchestrator fires this skill scaled to the change's merge tier
 and the usage budget. Everything below runs with standard tools (Bash, Read, Write, Edit, Grep,

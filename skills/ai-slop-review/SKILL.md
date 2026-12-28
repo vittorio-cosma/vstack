@@ -1,6 +1,6 @@
 ---
 name: ai-slop-review
-description: Audits existing content in the codebase for AI filler phrases, buzzwords, and detectable AI writing patterns. Presents each finding one by one with full paragraph context, asks what to do (delete / keep / rewrite), and applies the change immediately. Use when the user says "review for AI slop", "audit the site", "scan for AI phrases", "find slop", "check for AI writing", "clean up AI language", or any variation of wanting to detect and remove AI-sounding copy from existing files.
+description: "Find AI-sounding phrases in existing content and fix them one by one with the user. Use when asked to check or clean up copy for AI slop."
 ---
 
 # AI Slop Review

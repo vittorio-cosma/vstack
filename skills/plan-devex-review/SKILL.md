@@ -1,7 +1,8 @@
 ---
 name: plan-devex-review
-description: "Developer-experience review of a plan with developer-facing surfaces (CLI, SDK/API, docs, skills/agents, platform): persona, time-to-hello-world, agent-ready errors, 8 scored DX passes. Use when the user runs /plan-devex-review or a plan ships anything developers (or AI agents) will install, call, or debug."
+description: "Review a plan for something developers install, call or debug."
 argument-hint: "[plan file or feature description]"
+disable-model-invocation: true
 ---
 
 # Plan devex review

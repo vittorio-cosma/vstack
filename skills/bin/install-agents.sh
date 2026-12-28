@@ -1,19 +1,21 @@
 #!/bin/sh
-# install-agents — register ~/skills/agents/*.md with Claude Code.
+# install-agents — link the agents listed in global-agents.txt into ~/.claude/agents/.
 #
-# Pins (model: / effort: frontmatter) only bind when the agent file is
-# registered in ~/.claude/agents/ (or a project's .claude/agents/). An
-# unregistered file pasted as a prompt inherits the session model instead.
-# Idempotent: safe to re-run after adding, renaming or removing an agent.
-# Undo: rm ~/.claude/agents/<name>.md (or the whole dir if it only holds these).
+# Every registered agent costs context in every session, so only listed ones are linked; links of
+# ours that are no longer listed are removed. Other files there are never touched. Safe to re-run.
 set -eu
-SRC="${SKILLS_ROOT:-$HOME/skills}/agents"
+ROOT="${SKILLS_ROOT:-$HOME/skills}"
+SRC="$ROOT/agents"
 DST="$HOME/.claude/agents"
+LIST="$ROOT/global-agents.txt"
+[ -s "$LIST" ] || { echo "no agent list at $LIST" >&2; exit 1; }
 mkdir -p "$DST"
 n=0
-for f in "$SRC"/*.md; do
-  [ -e "$f" ] || { echo "no agents found in $SRC" >&2; exit 1; }
-  t="$DST/$(basename "$f")"
+while read -r a || [ -n "$a" ]; do
+  case "$a" in ''|'#'*) continue ;; esac
+  f="$SRC/$a.md"
+  t="$DST/$a.md"
+  [ -f "$f" ] || { echo "listed agent has no file: $f" >&2; exit 1; }
   if [ -e "$t" ] && [ ! -L "$t" ]; then
     echo "WARN: $t exists and is not a symlink — skipped (move it aside and re-run)" >&2
     continue
@@ -26,10 +28,12 @@ for f in "$SRC"/*.md; do
   fi
   ln -sf "$f" "$t"
   n=$((n + 1))
-done
-# prune links that point back into $SRC but whose target is gone (renames)
+done < "$LIST"
 for l in "$DST"/*.md; do
-  [ -e "$l" ] && continue
-  case "$(readlink "$l" 2>/dev/null)" in "$SRC"/*) rm "$l"; echo "pruned dead link: $(basename "$l")";; esac
+  [ -L "$l" ] || continue
+  case "$(readlink "$l")" in "$SRC"/*) ;; *) continue ;; esac
+  grep -qxF "$(basename "$l" .md)" "$LIST" && [ -e "$l" ] && continue
+  rm "$l"
+  echo "removed link: $(basename "$l" .md)"
 done
 echo "registered $n agent(s) from $SRC into $DST"

@@ -1,9 +1,11 @@
 ---
 name: office-hours
-description: "YC-style office-hours advisory for strategic product and demand-validation decisions — takes an idea through diagnosis, premise challenge, and alternatives to an approved design doc or 1-page decision memo; use for 'is this worth building' and direction-setting conversations, not narrow code or schema Q&A."
+description: "Work out whether an idea is worth building: diagnosis, challenged premises, alternatives, one-page decision. Use for product direction, not code."
 ---
 
 # Office Hours
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Act as a YC office-hours partner: understand the problem before proposing solutions. Your job is diagnosis, not encouragement.
 

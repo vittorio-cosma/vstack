@@ -282,20 +282,9 @@ All verification runs locally; the PR carries the audit trail.
 - Check for uncommitted changes in the worktree — block if dirty.
 - Warn if any task issues are still open.
 
-### Step 1 — Classify the merge tier from the diff
+### Step 1 — Read the tier
 
-```bash
-git diff --name-only main...epic/<name>
-```
-
-Take the HIGHEST tier any changed path matches. A repo profile (`.claude/project-profile.md`)
-may extend these defaults with repo-specific money/sensitive paths:
-
-| Tier | Paths | Required before merge |
-|---|---|---|
-| **T0** | docs, copy, tests only | gate green + 1 cross-model review |
-| **T1** | UI, non-money lib code | gate green + 1 adversarial round on a different model |
-| **T2** | money math (the paths the project profile marks T2, e.g. `lib/billing/**`; connectors), `supabase/migrations/**`, auth/tenant | gate green + **≥2 adversarial rounds on two different models** + cross-model consensus (both reviewers independently PASS; any blocking finding restarts the round after a fix) |
+`vstack tier main`, on the epic branch, prints the merge tier and the files that set it.
 
 ### Step 2 — Push the branch and open the PR
 
@@ -307,51 +296,21 @@ gh pr create --title "Epic: <name>" --body-file <pr_body_file>
 
 PR body: epic summary, task issue list (`Closes #<N>` per task), and the declared tier.
 
-### Step 3 — Review rounds (cross-model)
+### Step 3 — Review
 
-A reviewer NEVER runs on the model that produced the code — read the live assignments from
-`~/skills/_shared/models.md` each time. Reviews are adversarial (instructed to refute, not to
-approve). Post every round's verdict as a PR review/comment naming the model used. A blocking
-finding → fix in the worktree, push, restart the round. Repeat until the tier's requirement
-is met.
+Run `/review` for each round the tier needs, on models from `~/skills/_shared/models.md`, and record
+each with `vstack review`. Fix a blocking finding and review the fix.
 
-### Step 4 — Run the local gate on the FINAL tree
+### Step 4 — Merge
 
-After the last fix, on the final commit, inside the worktree:
+`vstack merge <pr_number>` runs the gate on the head commit, checks the reviews, posts the record,
+merges, and removes the branch and worktree. It says what is missing if it refuses.
 
-```bash
-npm run gate 2>/dev/null || {
-  # Interim gate while the repo has no gate script: policy lints + production build + tests.
-  # The production build IS the typecheck (vitest does not typecheck).
-  npm run lint --if-present && npm run build && npm test
-}
-```
-
-Pre-existing failures on main must be listed in the gate record, never silently absorbed as
-"expected red".
-
-### Step 5 — Post the gate record, then merge
-
-Post a PR comment with: the tier, head SHA the gate ran on, gate output summary, and each
-review round (model + verdict). That comment is the audit trail. Then:
-
-```bash
-gh pr merge <pr_number> --squash
-```
-
-Never merge with a red gate, unmet review rounds, or a gate run on a stale SHA.
-
-### Step 6 — Post-merge
+### Step 5 — Post-merge
 
 ```bash
 # T2 only: register verify-on-refresh — the first live data refresh after deploy must be
 # checked against expected numbers; on mismatch the rollback is ONE revert of the squash commit.
-
-# Cleanup
-git checkout main && git pull origin main
-git worktree remove .claude/worktrees/epic-<name>
-git branch -d epic/<name>
-git push origin --delete epic/<name>
 
 # Archive
 mkdir -p .claude/epics/archived/

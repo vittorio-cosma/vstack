@@ -1,7 +1,8 @@
 ---
 name: plan-ceo-review
-description: "Founder/CEO-mode review of a plan before coding: challenges premises and scope (expand / hold / cut), maps errors, failure modes and the 12-month trajectory. Use when the user runs /plan-ceo-review, says 'think bigger', 'expand scope', 'rethink this plan', or wants a strategy review of a plan."
+description: "Founder's review of a plan: is it the right thing, too big or too small, how can it fail."
 argument-hint: "[plan file or feature description]"
+disable-model-invocation: true
 ---
 
 # Plan CEO review

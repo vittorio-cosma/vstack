@@ -1,6 +1,7 @@
 ---
 name: skills-lint
-description: "Lint the ~/skills harness for regressions — dangling includes, invalid AI-model pins, raw .cursor refs, expired date-markers, and duplicated blocks. Use before committing changes to ~/skills, when asked to check skills health. Read-only check."
+description: "Check the Vstack skills for broken links, bad model pins and duplicated text."
+disable-model-invocation: true
 ---
 
 # skills-lint — regression guard for the skill harness
@@ -24,7 +25,7 @@ Run it before every commit; treat a hard failure as blocking. No hook is install
 | **Model pins** | HARD | An agent's `model:` frontmatter isn't in the approved list. Approved IDs come from `~/skills/_shared/models.md` (the single place to update models); fix the pin or update that file. |
 | **Raw `.cursor` refs** | HARD | A skill references `.cursor/skills` or `.cursor/agents` instead of the rewritten `~/skills/…`. Rewrite it. |
 | **Expired markers** | HARD | A dead time-gated exception (`Actions pause`, `github-actions-pause`) lingers. Remove it. |
-| **Duplicate blocks** | WARN | ≥6 substantive lines repeated across files — copy-paste creep. Move the block to a `_shared/*` doc and reference it (see `_shared/pr-reconcile.md:3`: "do not duplicate those algorithms here"). |
+| **Duplicate blocks** | WARN | ≥6 substantive lines repeated across files — copy-paste creep. Move the block to a `_shared/*` doc and reference it. |
 
 ## The rule this enforces
 

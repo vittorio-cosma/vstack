@@ -1,6 +1,6 @@
 ---
 name: browse
-description: "Headless browser QA: screenshots, user-flow dogfooding, and authenticated production/preview verification with console-error evidence. Use when asked to /browse, visually verify a deployed or local site, dogfood a flow, or live-check a UI change."
+description: "Open a local or deployed site in a headless browser: screenshots, user flows, console errors. Use to check a UI change or a live page."
 ---
 
 # Browse (headless browser QA / site verification)

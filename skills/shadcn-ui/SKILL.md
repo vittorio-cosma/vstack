@@ -1,7 +1,8 @@
 ---
 name: shadcn-ui
-description: Component library guidance for shadcn/ui — accessible, composable React components built on Radix UI primitives with Tailwind CSS. Use when building dashboards, forms, dialogs, navigation, data tables, or any UI components in a Next.js/React project that uses Tailwind. Covers installation, CLI usage, component variants, Tailwind v4 compatibility, and when to extend vs. use as-is.
+description: "Build UI with shadcn/ui components: install, variants, forms, tables, theming."
 license: MIT
+paths: "**/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.css, **/*.scss, **/*.html"
 ---
 
 # shadcn/ui
