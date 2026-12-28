@@ -1,0 +1,12 @@
+#!/bin/sh
+# Lints the agent text before each commit, and runs the tests when code changed.
+# install.sh turns this on with: git config core.hooksPath githooks
+set -e
+cd "$(git rev-parse --show-toplevel)"
+changed="$(git diff --cached --name-only)"
+# Git sets these for hooks; the tests make their own repositories.
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_PREFIX
+out="$(bash skills/bin/skills-lint.sh)" || { echo "$out" | grep -E 'FAIL|^==.*budget' >&2; echo "Commit stopped by skills/bin/skills-lint.sh" >&2; exit 1; }
+if echo "$changed" | grep -qE '\.(mjs|sh)$|^bin/vstack$'; then
+  out="$(node --test bin/*.test.mjs hooks/*.test.mjs template/*.test.mjs 2>&1)" || { echo "$out" | grep -E '✖|not ok|Error' >&2; exit 1; }
+fi

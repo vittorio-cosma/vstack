@@ -191,12 +191,11 @@ Invariants that never move, whatever `models.md` says:
 
 ## Meta-agents
 
-**Learning agent** (`skills/agents/learning-agent.md`). Keeps the per-project memory system (one
-fact per file + index) as the lesson store — *not* CLAUDE.md appends. Weekly, and after any epic
-closes, it reviews merged PRs, review threads, reverts, and **especially operator corrections**
-(a correction in chat or on a PR outranks everything else). It distils non-obvious lessons into
-memory files with `**Why:**` / `**How to apply:**`, links related memories, updates stale ones,
-and deletes disproven ones. Its digest goes to the orchestrator so lessons change future routing.
+**Learning agent** (`skills/agents/learning-agent.md`). Runs weekly, after an epic closes, and at once
+on a user correction. It turns each lesson into a type, lint, test or hook first; into memory if it is
+a fact no check can hold; and into agent text only with a test task that gets worse without it.
+`text-budget.json` holds the size of every agent text. A budget only goes down unless the user
+approves a raise.
 
 **Model-policy agent.** As above — the cost/quality governor.
 

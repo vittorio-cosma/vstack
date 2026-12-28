@@ -60,7 +60,7 @@ they do not sit in the worker/review chains. The two agents are not registered g
 | Role | What it is | When L0 fires it |
 |------|------------|------------------|
 | **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Owns `~/skills/_shared/models.md`: moves work to a cheaper model when quality holds, to a stronger one when reviews send it back. | After an epic closes, when reviews keep failing, or when a model ID changes. |
-| **learning agent** (`~/skills/agents/learning-agent.md`) | Memory writer; distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`) — never CLAUDE.md. Digest comes back to L0 so lessons change routing. | Weekly and after any epic closes; **an operator correction immediately** (it outranks everything). |
+| **learning agent** (`~/skills/agents/learning-agent.md`) | Turns lessons from merged PRs, reviews, reverts and user corrections into checks, or memory when no check works. | Weekly, after an epic closes, and at once on a user correction. |
 | **usage pacer** (`~/skills/_shared/usage-pacer.md`) | An L0 *function*, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
 
 Model assignments for the two agents live in `~/skills/_shared/models.md` (mid tier), validated by

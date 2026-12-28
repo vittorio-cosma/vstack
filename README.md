@@ -80,6 +80,8 @@ A project keeps only its own specifics (its gate lints, `.claude/tiers.json` and
 - `~/skills` points into this checkout, so an edit here is live for every Claude Code session on
   the machine at once. Work in a worktree and land on `main`; keep `~/vstack` on `main`.
 - Check before landing: `bash skills/bin/skills-lint.sh`, and `bash -n` on any script touched.
+- Learned a rule? Add a check, not text. The pre-commit hook (`githooks/pre-commit`, turned on by
+  `install.sh`) fails when any agent text exceeds its budget in `text-budget.json`.
 - To expose a skill or agent globally, add its name to `skills/global-skills.txt` or
   `skills/global-agents.txt` and re-run `install.sh`.
 - Model assignments change only in `skills/_shared/models.md`.
