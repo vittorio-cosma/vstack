@@ -61,12 +61,10 @@ Phases and slices come from the plan on the default branch, and times from the P
 in the script's docstring. Add `"skip": ["A"]` to `.claude/roadmap.json` for phases without PRs.
 
 Each publish updates one Project item per phase and a generated `roadmap` branch holding the chart and
-a slice table. `main` gets no bot commits. Never edit or delete that branch. Show the chart in the README:
+a slice table. `main` gets no bot commits. Never edit or delete that branch. Show the chart in the README
+(keep it on one line, or GitHub breaks the tag apart):
 ```html
-<a href="https://github.com/OWNER/REPO/tree/roadmap"><picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg">
-  <img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg">
-</picture></a>
+<a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
 ```
 Refreshes stop while the machine is asleep or offline and catch up afterwards. Log:
 `~/.claude/vstack-roadmap.log`. `roadmap-publish.py uninstall` removes the timer.
