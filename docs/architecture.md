@@ -369,8 +369,8 @@ cleaned copy of it and starts from a single commit.
 ## Limits to know
 
 - **Everything is session-bound.** The orchestrator and its fleet live in Claude Code sessions;
-  nothing is a daemon. The pacer exists because of this. The usage wake-up is session-bound too: it
-  cannot revive a session that was stopped or lost in a restart.
+  nothing is a daemon. The pacer exists because of this. The one exception is the usage
+  wake-up's helper, which outlives its session but not a restart of the machine.
 - **One subscription feeds everything** — orchestrator, workers, reviewers, meta-agents. T2
   multi-round reviews are the most expensive moments; the pacer schedules them deliberately.
 - **The separately-billed Anthropic API is forbidden.** If the subscription window is exhausted,

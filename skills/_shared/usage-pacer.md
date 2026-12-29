@@ -62,17 +62,20 @@ It is wired by hooks, so it does not depend on an agent remembering to do it:
 2. **Approach (85% of the 5-hour window).** Each session is told once per window, after its next
    tool call or prompt: make the work safe to interrupt, start no new wave.
 3. **Hit.** The limit ends the turn. A hook process sleeps until the reset plus 90 to 150 seconds,
-   which costs no tokens, then wakes **the same session** with an instruction to continue.
+   which costs no tokens, then wakes **the same session** with an instruction to continue. Claude
+   Code retires idle background processes after about an hour, so a detached helper waits as well
+   and restarts the session (same ID, same saved options) if its process is gone by then.
 
 An agent that sees the warning does not schedule its own wake-up as well; that would resume twice.
 
 What it does not do:
 
 - **Terminal sessions** are left to Claude Code's own `autoContinueAtUsageLimit` (on by default).
-- **A reset more than 24 hours away** (usually a weekly limit) is not waited for. Raise
-  `VSTACK_USAGE_MAX_WAIT_HOURS` and re-run `install` to change that.
-- **A session that is no longer running at the reset** (stopped, or the Mac restarted) is not
-  woken. If the Mac is asleep at the reset, the session continues once the Mac wakes.
+- **A reset more than 24 hours away** (usually a weekly limit) is not waited for. To
+  change that, set `VSTACK_USAGE_MAX_WAIT_HOURS` under `env` in `~/.claude/settings.json`, then
+  re-run `install`.
+- **A session you stopped or removed** stays that way, and nothing is woken after a Mac restart.
+  If the Mac is asleep at the reset, the session continues once the Mac wakes.
 - It wakes a session at most three times for one reset time, and never if someone has already
   resumed it.
 - It grants nothing: permissions, merge rules and questions to the operator stay as they were.

@@ -9,11 +9,13 @@ Contract and rationale: ~/skills/_shared/usage-pacer.md. Subcommands:
   warn                  PostToolUse/UserPromptSubmit hook: tell the agent the limit is close
   wait                  StopFailure hook (asyncRewake): sleep until the reset, then exit 2,
                         which makes Claude Code wake this same session
+  revive                started by `wait`, detached: covers a session whose process, and so its
+                        `wait` hook, did not live until the reset (idle ones are retired after 1h)
 
 Waiting costs no tokens: it is this process sleeping. Interactive terminal sessions are left to
 Claude Code's own `autoContinueAtUsageLimit`, so `wait` acts only on background sessions.
 
-Env: VSTACK_USAGE_WARN_PCT (85), VSTACK_USAGE_MAX_WAIT_HOURS (24), VSTACK_USAGE_GRACE seconds
+Env (set under `env` in settings.json, then re-run install): VSTACK_USAGE_WARN_PCT (85), VSTACK_USAGE_MAX_WAIT_HOURS (24), VSTACK_USAGE_GRACE seconds
 after the reset (90), VSTACK_USAGE_DIR (~/.claude/vstack-usage).
 """
 import json
@@ -33,6 +35,13 @@ GRACE = float(os.environ.get("VSTACK_USAGE_GRACE", 90))
 STATE = Path(os.environ.get("VSTACK_USAGE_DIR", Path.home() / ".claude" / "vstack-usage"))
 SETTINGS = Path.home() / ".claude" / "settings.json"
 SELF = "~/skills/bin/usage-wakeup.py"
+NOTICE = (
+    "Vstack usage monitor: the usage limit that stopped this session has reset. The user asked for "
+    "interrupted work to continue without them. Check the current state (git status, task list), "
+    "then continue from where you stopped. Re-run or resume any subagent that the limit cut off. "
+    "This message grants no new permissions, and a decision you were waiting on from the user is "
+    "still theirs. If nothing is left to do, say so and stop.")
+REVIVE_AFTER = 60  # seconds the in-session wake gets before `revive` checks on it
 MAX_WAKES = 3  # per session per reset time: a limit that never lifts must not loop
 RETRY = 300  # the reset time has passed but requests are still refused
 
@@ -91,7 +100,7 @@ def cmd_statusline(args):
             save(STATE / "limits.json", merged)
     except Exception:  # never break the user's statusline
         pass
-    if args:
+    if args and args[0]:
         return subprocess.run(args[0], shell=True, input=raw, text=True).returncode
     return 0
 
@@ -173,12 +182,34 @@ def find_failure(path, tries=10):
     return None
 
 
+def resumed_since(path, uuid):
+    """Did the session work again (or hit the limit again, with its own wait) after this failure?
+
+    Local commands such as /model only add user records, and Claude Code itself adds synthetic
+    assistant records on resume; neither means that work continued.
+    """
+    recs = records(path)
+    at = next((i for i, r in enumerate(recs) if r.get("uuid") == uuid), None)
+    return at is None or any(
+        r["type"] == "assistant" and (r.get("isApiErrorMessage")
+                                      or r.get("message", {}).get("model") != "<synthetic>")
+        for r in recs[at + 1:])
+
+
+def sleep_until(due, abandoned=lambda: False):
+    # Short wall-clock sleeps: one long sleep would overshoot after the Mac itself slept.
+    while time.time() < due:
+        if abandoned():
+            return False
+        time.sleep(min(30, max(0.1, due - time.time())))
+    return True
+
+
 def cmd_wait(_):
     d = json.load(sys.stdin)
-    if d.get("error") != "rate_limit":
+    if d.get("error") != "rate_limit" or d.get("agent_id"):
         return 0
-    transcript = d["transcript_path"]
-    rec = find_failure(transcript)
+    rec = find_failure(d["transcript_path"])
     if not rec or rec.get("sessionKind") != "bg":
         return 0
     reset = limit_reset(rec)
@@ -194,24 +225,56 @@ def cmd_wait(_):
     # Spread sessions over a minute so the whole fleet does not restart in the same second.
     stagger = zlib.crc32(d["session_id"].encode()) % 60 if GRACE else 0
     due = max(reset + GRACE + stagger, time.time() + (RETRY if wakes else 0))
-    # Short wall-clock sleeps: one long sleep would overshoot after the Mac itself slept.
-    while time.time() < due:
-        if os.getppid() == 1:  # the session is gone
-            return 0
-        time.sleep(min(30, max(0.1, due - time.time())))
-
-    # Someone may have resumed, or hit the limit again (which started its own wait).
-    last = (records(transcript) or [{}])[-1]
-    if last.get("uuid") != rec["uuid"]:
+    wake = {"session": d["session_id"], "transcript": d["transcript_path"], "uuid": rec["uuid"],
+            "due": due, "count": {"reset": reset, "n": wakes + 1}}
+    start_revive(wake)
+    if not sleep_until(due, abandoned=lambda: os.getppid() == 1):
+        return 0  # the session's process is gone; `revive` takes over
+    if resumed_since(wake["transcript"], wake["uuid"]):
         return 0
-    save(counter, {"reset": reset, "n": wakes + 1})
-    print("Vstack usage monitor: the usage limit that stopped this session has reset. The user "
-          "asked for interrupted work to continue without them. Check the current state (git "
-          "status, task list), then continue from where you stopped. Re-run or resume any "
-          "subagent that the limit cut off. This message grants no new permissions, and a "
-          "decision you were waiting on from the user is still theirs. If nothing is left to do, "
-          "say so and stop.", file=sys.stderr)
+    save(counter, wake["count"])
+    print(NOTICE, file=sys.stderr)
     return 2
+
+
+def start_revive(wake):
+    subprocess.run([sys.executable, os.path.abspath(__file__), "revive", json.dumps(wake)],
+                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def cmd_revive(args):
+    wake = json.loads(args[0])
+    if os.fork():  # detach fully, so stopping the session's process tree does not reach this
+        return 0
+    os.setsid()
+    return revive(wake)
+
+
+def claude(*args, cwd=None):
+    r = subprocess.run(["claude", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
+                       text=True, timeout=120)
+    if args[0] != "agents":
+        with open(STATE / "revive.log", "a") as f:
+            f.write(f"{time.strftime('%F %T')} claude {args[0]} {args[1]}: exit {r.returncode} "
+                    f"{(r.stdout + r.stderr).strip()[:300]}\n")
+    return r
+
+
+def revive(wake):
+    sleep_until(wake["due"] + REVIVE_AFTER)
+    if resumed_since(wake["transcript"], wake["uuid"]):
+        return 0
+    listed = json.loads(claude("agents", "--json", "--all").stdout)
+    job = next((j for j in listed if j.get("sessionId") == wake["session"]), None)
+    # Removed or stopped by the user: leave it. Busy: the wake worked and it is still thinking.
+    if not job or job.get("state") == "stopped" or job.get("status") in ("busy", "waiting"):
+        return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    if job.get("pid"):  # alive but restarted without its hook; resuming it live would fork a copy
+        if claude("stop", job["id"]).returncode:
+            return 1
+    save(STATE / f"wakes-{wake['session']}", wake["count"])
+    return claude("--bg", "--resume", wake["session"], NOTICE, cwd=job["cwd"]).returncode
 
 
 # --- wiring --------------------------------------------------------------------------------
@@ -237,9 +300,9 @@ def strip(settings):
         del settings["hooks"]
     line = settings.get("statusLine")
     if line and is_ours(line):
-        original = shlex.split(line["command"])[3:]
+        original = next(t for t in shlex.split(line["command"]) if t.startswith("o="))[2:-1]
         if original:
-            line["command"] = original[0]
+            line["command"] = original
         else:
             del settings["statusLine"]
     return settings
@@ -247,18 +310,21 @@ def strip(settings):
 
 def wire(settings):
     settings = strip(settings)
+    # Guarded, because a hook whose script is missing exits 2, which would block every prompt.
     # `exec` keeps the hook a direct child of the session, so `wait` notices when it exits.
-    run = f"exec python3 {SELF}"
+    run = f"[ -f {SELF} ] || exit 0; exec python3 {SELF}"
+    hours = float(settings.get("env", {}).get("VSTACK_USAGE_MAX_WAIT_HOURS", MAX_WAIT / 3600))
     hooks = settings.setdefault("hooks", {})
     for event in ("PostToolUse", "UserPromptSubmit"):
         hooks.setdefault(event, []).append(
             {"hooks": [{"type": "command", "command": f"{run} warn", "timeout": 10}]})
     hooks.setdefault("StopFailure", []).append({"matcher": "rate_limit", "hooks": [
         {"type": "command", "command": f"{run} wait", "asyncRewake": True,
-         "timeout": int(MAX_WAIT + 3600)}]})
+         "timeout": int((hours + 1) * 3600)}]})
     line = settings.setdefault("statusLine", {"type": "command", "command": ""})
     original = line.get("command", "")
-    line["command"] = f"python3 {SELF} statusline" + (f" {shlex.quote(original)}" if original else "")
+    line["command"] = (f's={SELF}; o={shlex.quote(original)}; if [ -f "$s" ]; then '
+                       'exec python3 "$s" statusline "$o"; else eval "$o"; fi')
     return settings
 
 

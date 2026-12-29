@@ -3,6 +3,7 @@
 import importlib.util
 import io
 import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -36,7 +37,7 @@ class Base(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
 
-class Wait(Base):
+class Failures(Base):
     def fail(self, resets=None, kind="bg", uuid="f1", **extra):
         rec = {"type": "assistant", "uuid": uuid, "isApiErrorMessage": True, "error": "rate_limit",
                "sessionKind": kind, **extra}
@@ -45,9 +46,22 @@ class Wait(Base):
         with open(self.log, "a") as f:
             f.write(json.dumps(rec) + "\n")
 
-    def wait(self, error="rate_limit"):
-        return self.run_cmd(uw.cmd_wait, {"session_id": "s", "error": error,
-                                          "transcript_path": str(self.log)})[0]
+
+class Wait(Failures):
+    def wait(self, **extra):
+        with mock.patch.object(uw, "start_revive") as self.revive:
+            return self.run_cmd(uw.cmd_wait, {"session_id": "s", "error": "rate_limit",
+                                              "transcript_path": str(self.log), **extra})[0]
+
+    def later(self, record):
+        """Append a record to the transcript while the hook is sleeping."""
+        real_sleep = time.sleep
+
+        def sleep(seconds):
+            with open(self.log, "a") as f:
+                f.write(json.dumps(record) + "\n")
+            real_sleep(seconds)
+        return mock.patch.object(uw.time, "sleep", side_effect=sleep)
 
     def test_wakes_after_reset_not_before(self):
         reset = time.time() + 1
@@ -76,15 +90,21 @@ class Wait(Base):
     def test_already_resumed(self):
         self.fail(time.time() + 1)
 
-        real_sleep = time.sleep
-
-        def resume(seconds):
-            with open(self.log, "a") as f:
-                f.write(json.dumps({"type": "user", "uuid": "u2"}) + "\n")
-            real_sleep(seconds)
-        with mock.patch.object(uw.time, "sleep", side_effect=resume) as slept:
+        with self.later({"type": "assistant", "uuid": "a2", "message": {"model": "claude-x"}}) as m:
             self.assertEqual(self.wait(), 0)
-        self.assertTrue(slept.called)
+        self.assertTrue(m.called)
+
+    def test_local_command_does_not_cancel(self):
+        for rec in ({"type": "user", "uuid": "u2"},
+                    {"type": "assistant", "uuid": "a2", "message": {"model": "<synthetic>"}}):
+            self.log.unlink(missing_ok=True)
+            self.fail(time.time() + 0.3)
+            with self.later(rec):
+                self.assertEqual(self.wait(), 2)
+
+    def test_subagent_failure_ignored(self):
+        self.fail(time.time())
+        self.assertEqual(self.wait(agent_id="a"), 0)
 
     def test_stops_after_three_wakes_for_one_reset(self):
         self.fail(time.time() - 5)
@@ -95,6 +115,33 @@ class Wait(Base):
         self.fail(time.time() + 60)
         with mock.patch.object(uw.os, "getppid", return_value=1):
             self.assertEqual(self.wait(), 0)
+        self.assertTrue(self.revive.called)
+
+
+class Revive(Failures):
+    """Drives revive() with a fake `claude` that records its calls."""
+
+    def calls(self, **job):
+        self.log.unlink(missing_ok=True)
+        self.fail(time.time())
+        jobs = [{"id": "j", "sessionId": "s", "cwd": "/", **job}] if job else []
+        done = []
+
+        def claude(*args, cwd=None):
+            done.append(args[0])
+            return mock.Mock(stdout=json.dumps(jobs), returncode=0)
+        wake = {"session": "s", "transcript": str(self.log), "uuid": "f1", "due": 0,
+                "count": {"reset": 1, "n": 1}}
+        with mock.patch.object(uw, "claude", claude):
+            uw.revive(wake)
+        return done[1:]
+
+    def test_which_sessions_are_revived(self):
+        self.assertEqual(self.calls(state="blocked"), ["--bg"])  # retired by the supervisor
+        self.assertEqual(self.calls(state="blocked", status="idle", pid=1), ["stop", "--bg"])
+        self.assertEqual(self.calls(state="stopped"), [])  # stopped on purpose
+        self.assertEqual(self.calls(state="working", status="busy", pid=1), [])
+        self.assertEqual(self.calls(), [])  # removed
 
 
 class Warn(Base):
@@ -131,6 +178,20 @@ class Wiring(Base):
         self.assertEqual(len(once["hooks"]["PostToolUse"]), 2)
         self.assertEqual(uw.strip(once), mine)
         self.assertEqual(uw.strip(uw.wire({})), {})
+
+    def test_missing_script_never_blocks(self):
+        with mock.patch.object(uw, "SELF", str(self.dir / "gone" / "usage-wakeup.py")):
+            s = uw.wire({"statusLine": {"type": "command", "command": "cat; echo ' \"mine\"'"}})
+        cmds = [g["hooks"][0]["command"] for gs in s["hooks"].values() for g in gs]
+        for c in cmds:
+            self.assertEqual(subprocess.run(["sh", "-c", c], input="{}", text=True).returncode, 0)
+        r = subprocess.run(["sh", "-c", s["statusLine"]["command"]], input="in", text=True,
+                           capture_output=True)
+        self.assertEqual(r.stdout, 'in "mine"\n')
+
+    def test_max_wait_from_settings_env(self):
+        s = uw.wire({"env": {"VSTACK_USAGE_MAX_WAIT_HOURS": "200"}})
+        self.assertEqual(s["hooks"]["StopFailure"][0]["hooks"][0]["timeout"], 201 * 3600)
 
     def test_malformed_settings_untouched(self):
         uw.SETTINGS.write_text("{oops")
