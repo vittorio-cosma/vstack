@@ -14,6 +14,7 @@
 # Env knobs:
 #   ROADMAP_OWNER          owner login (default: @me)
 #   ROADMAP_PROJECT_TITLE  project title (default: "Vstack Roadmap")
+#   ROADMAP_PLAN           plan file to draw the gantt from (see roadmap-publish.py); kept on re-runs
 
 set -uo pipefail
 OWNER="${ROADMAP_OWNER:-@me}"
@@ -69,19 +70,30 @@ target_fid=$(echo "$fields_json" | jq -r '.fields[]? | select(.name=="Target") |
 # Cache the project coordinates for roadmap.sh / epic sync (repo-local). Store the node ids
 # so date-setting never has to re-resolve them.
 mkdir -p .claude
-cat > .claude/roadmap.json <<EOF
-{
-  "project_number": $num,
-  "project_id": "$pid",
-  "owner": "$OWNER",
-  "title": "$TITLE",
-  "start_field": "Start",
-  "target_field": "Target",
-  "start_field_id": "$start_fid",
-  "target_field_id": "$target_fid"
-}
-EOF
+old='{}'; [ -s .claude/roadmap.json ] && old=$(cat .claude/roadmap.json)
+new=$(echo "$old" | jq --argjson num "$num" --arg pid "$pid" --arg owner "$OWNER" --arg title "$TITLE" \
+  --arg sf "$start_fid" --arg tf "$target_fid" --arg plan "${ROADMAP_PLAN:-}" '
+  . + {project_number: $num, project_id: $pid, owner: $owner, title: $title,
+       start_field: "Start", target_field: "Target", start_field_id: $sf, target_field_id: $tf}
+  + (if $plan == "" then {} else {plan: $plan} end)') \
+  || { echo "❌ .claude/roadmap.json is not valid JSON; fix or remove it, then re-run."; exit 1; }
+echo "$new" > .claude/roadmap.json
 echo "✅ Wrote .claude/roadmap.json (project #$num, id $pid)"
+
+# Show the project on the repo's Projects tab, and give it a timeline view. Best-effort.
+repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
+login="$OWNER"; [ "$login" = "@me" ] && login=$(gh api user -q .login)
+if [ -n "$repo" ] && [ "${repo%%/*}" = "$login" ]; then
+  gh project link "$num" --owner "$login" --repo "${repo##*/}" >/dev/null 2>&1 \
+    && echo "✅ Linked the project to $repo" || echo "• Could not link the project to $repo"
+fi
+layouts=$(gh api graphql -f id="$pid" -f query='query($id:ID!){node(id:$id){... on ProjectV2{views(first:50){nodes{layout}}}}}' 2>/dev/null)
+if [ -n "$layouts" ] && ! echo "$layouts" | grep -q ROADMAP_LAYOUT; then
+  # The docs call this path parameter user_id, but it wants the login; the numeric id is a 404.
+  gh api -X POST "users/$login/projectsV2/$num/views" -H "X-GitHub-Api-Version: 2026-03-10" \
+    -f name=Gantt -f layout=roadmap >/dev/null 2>&1 \
+    && echo "✅ Created the Gantt view" || echo "• Add a Roadmap view by hand: New view → Roadmap"
+fi
 echo
 echo "Next: sync an epic (it is auto-added to the project), then set its dates. gh identifies"
 echo "the project and fields by NODE ID (PVTP_…/PVTF_…), not by number or name — the ids are"
