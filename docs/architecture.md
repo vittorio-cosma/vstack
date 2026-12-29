@@ -308,6 +308,8 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 - **Live work:** epics/issues (+ `gh-sub-issue` hierarchy) with Start/Target date fields in a
   GitHub Project (free on any plan). `orchestrator/ccpm/references/scripts/roadmap-init.sh`
   bootstraps it once; a project caches the ids in its gitignored `.claude/roadmap.json`.
+- **Work run from a plan file:** `roadmap-publish.py` derives the gantt from the plan and its PRs
+  and keeps the Project and a chart for the README current (`ccpm/references/sync.md`).
 - **Outcome ledger:** `master-state.md` + `TODOS.md` + memory, reconciled by `/update-state` at
   merge time.
 - **The operator sees it through the orchestrator:** `/sync` opens with the **roadmap/gantt

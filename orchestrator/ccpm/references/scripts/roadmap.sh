@@ -178,7 +178,18 @@ render() {
   [ "$any_overdue" -eq 1 ] && echo "  * OVERDUE = Target is in the past and the epic is not marked Done."
 }
 
+# A repo whose work runs from a plan file (a "plan" key in .claude/roadmap.json) is drawn from that
+# plan and its pull requests. Its Project holds the same phases, but only to the day.
+render_from_plan() {
+  [ -z "${ROADMAP_FIXTURE:-}" ] && have_jq || return 1
+  local root; root="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+  jq -e '.plan // empty' "$root/.claude/roadmap.json" >/dev/null 2>&1 || return 1
+  python3 "$(dirname "${BASH_SOURCE[0]}")/roadmap-publish.py" show 2>"$ERRFILE" && return 0
+  echo "  (roadmap: could not draw from the plan: $(tr '\n' ' ' < "$ERRFILE"))"
+}
+
 main() {
+  render_from_plan && return 0
   local json; json=$(fetch_items)
   case "$json" in
     __NOGH__)      echo "  (roadmap: gh CLI not found — install GitHub CLI to wire the roadmap)" ;;
