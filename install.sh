@@ -107,6 +107,10 @@ overlay overlay-skills.txt skills "" "$HOME/.claude/skills"
 overlay overlay-agents.txt skills/agents .md "$HOME/.claude/agents"
 
 if [ -f "$PRIVATE/vstack.json" ]; then link "$PRIVATE/vstack.json" "$HOME/.claude/vstack.json"; fi
+if [ ! -e "$HOME/.claude/vstack.json" ]; then
+  echo "WARN: no ~/.claude/vstack.json, so agents may merge in every repository. To keep merging for yourself in some, list them there: {\"userMergesOnly\": [\"owner/repo\"]}" >&2
+  warned=1
+fi
 
 mkdir -p "$HOME/.local/bin"
 link "$REPO/bin/vstack" "$HOME/.local/bin/vstack"

@@ -34,7 +34,7 @@ const mapAt = (ref) => {
 /** Tier of base...head. A change cannot lower its own tier: the map on the base counts too. */
 export function tierOf(base, head) {
   const files = git('-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', `${base}...${head}`).split('\n').filter(Boolean)
-  const maps = [mapAt(base), mapAt(head)].filter(Boolean)
-  const results = (maps.length ? maps : [DEFAULTS]).map((m) => classify(files, m))
-  return { ...results.sort((a, b) => ORDER.indexOf(b.tier) - ORDER.indexOf(a.tier))[0], mapped: maps.length > 0, files }
+  const [onBase, onHead] = [mapAt(base), mapAt(head)]
+  const results = [onBase ?? DEFAULTS, onHead].filter(Boolean).map((m) => classify(files, m))
+  return { ...results.sort((a, b) => ORDER.indexOf(b.tier) - ORDER.indexOf(a.tier))[0], mapped: !!(onBase || onHead), files }
 }

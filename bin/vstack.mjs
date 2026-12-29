@@ -11,8 +11,8 @@ const USAGE = `vstack merge <pr> [--check] [--tier T1|T2] [--verify "<text>"] [-
     main and removes merged branches and worktrees. --check only reports what is missing.
     --tier raises the tier when the paths understate the risk. T2 needs --verify: what will be
     checked in production after the merge, or "n/a: <why>".
-vstack review <pr> --by <model id> --verdict pass|fail (--notes "<text>" | --notes-file <file>) [--sha <sha>]
-    Records one review verdict on the PR. --by is the model that did the review.
+vstack review <pr> --by <model id> --sha <sha> --verdict pass|fail (--notes "<text>" | --notes-file <file>)
+    Records one review verdict on the PR. --by is the model that did the review, --sha the commit it read.
 vstack tier [<base>]
     Prints the tier of the current branch and the files that set it.`
 
@@ -27,14 +27,22 @@ const lines = (s) => (s ?? '').split('\n').filter(Boolean)
 const argv = process.argv.slice(2)
 const flags = {}
 const pos = []
-for (let i = 0; i < argv.length; i++) {
-  if (!argv[i].startsWith('--')) pos.push(argv[i])
-  else if (['--check', '--help'].includes(argv[i])) flags[argv[i].slice(2)] = true
-  else flags[argv[i].slice(2)] = argv[++i] ?? refuse(`${argv[i - 1]} needs a value`)
+function readArgs() {
+  for (let i = 0; i < argv.length; i++) {
+    const name = argv[i].slice(2)
+    if (!argv[i].startsWith('--')) pos.push(argv[i])
+    else if (['check', 'help'].includes(name)) flags[name] = true
+    else if (!['tier', 'verify', 'producer', 'ignore-checks', 'by', 'verdict', 'notes', 'notes-file', 'sha'].includes(name)) refuse(`Unknown option ${argv[i]}.\n${USAGE}`)
+    else flags[name] = argv[++i] ?? refuse(`--${name} needs a value`)
+  }
+  if (flags.tier && !['T1', 'T2'].includes(flags.tier)) refuse('--tier must be T1 or T2.')
 }
 
 // ---- models -------------------------------------------------------------------------------------
-const modelId = (s) => s.trim().toLowerCase().replace(/\[.*\]$/, '').replace(/-\d{8}$/, '')
+/** One spelling per model: "Claude Opus 5.6 (1M context)" and claude-opus-5.6 are claude-opus-5-6. */
+const modelId = (s) => s.trim().toLowerCase().replace(/\s*[[(].*$/, '').replace(/[\s.]+/g, '-').replace(/-\d{8}$/, '')
+const isModel = (id) => /^(claude-[a-z]+-\d{1,2}(-\d{1,2})?|(gpt|gemini)-[\w-]+)$/.test(id)
+const exactId = (s) => { const id = modelId(s); return isModel(id) ? id : refuse(`"${s}" is not an exact model id. Use e.g. claude-sonnet-5-6.`) }
 const family = (id) => id.replace(/^claude-/, '').split('-')[0]
 /** Heavy class: Opus from 5.6, and Fable or Mythos from 5. */
 const heavy = (id) => {
@@ -60,10 +68,10 @@ const STATUS = [':(exclude)master-state.md', ':(exclude)TODOS.md', ':(exclude)TO
 function patchId(base, sha) {
   if (tryGit('cat-file', '-e', `${sha}^{commit}`) === null && tryGit('fetch', '-q', 'origin', sha) === null) return null
   const diff = tryGit('diff', '--binary', `${base}...${sha}`, '--', '.', ...STATUS)
-  return diff === null ? null : run('git', ['patch-id', '--stable'], { input: `${diff}\n` }).split(' ')[0]
+  return diff === null ? null : run('git', ['patch-id', '--verbatim'], { input: `${diff}\n` }).split(' ')[0]
 }
 
-const FIELDS = 'number,title,state,isDraft,isCrossRepository,mergeable,headRefName,headRefOid,baseRefName,url,comments,commits,statusCheckRollup'
+const FIELDS = 'number,title,state,isDraft,isCrossRepository,mergeable,headRefName,headRefOid,baseRefName,url,comments,commits,statusCheckRollup,reviewDecision'
 function loadPr(number) {
   let pr
   for (let i = 0; i < 6; i++) { // GitHub computes mergeability in the background
@@ -73,7 +81,7 @@ function loadPr(number) {
   }
   if (tryGit('fetch', '-q', 'origin', pr.baseRefName) === null) refuse('Cannot reach the git remote.')
   if (tryGit('cat-file', '-e', `${pr.headRefOid}^{commit}`) === null) git('fetch', '-q', 'origin', `refs/pull/${pr.number}/head`)
-  const named = flags.producer ? flags.producer.split(',').map(modelId) : []
+  const named = flags.producer ? flags.producer.split(',').map((p) => (p === 'human' ? p : exactId(p))) : []
   pr.producers = [...new Set([...producersOf(pr.commits.map((c) => c.messageBody).join('\n')), ...named])]
   pr.base = `origin/${pr.baseRefName}`
   return pr
@@ -85,7 +93,7 @@ function reviewProblems(pr, tier) {
   if (!pr.producers.length) return [`No commit names the model that wrote it. Pass --producer <model id> (or --producer human).`]
   const now = patchId(pr.base, pr.headRefOid)
   const latest = new Map() // the last verdict from each reviewer counts
-  for (const r of records(pr, 'review')) latest.set(modelId(r.reviewer), r)
+  for (const r of records(pr, 'review')) if (isModel(modelId(r.reviewer))) latest.set(modelId(r.reviewer), r)
   const problems = []
   const valid = []
   for (const [id, r] of latest) {
@@ -114,24 +122,32 @@ const worktrees = () => git('worktree', 'list', '--porcelain').split('\n\n').fil
 const status = (path, ...args) => tryGit('-C', path, 'status', '--porcelain', ...args)
 
 /** Run the project's checks on exactly this commit. @returns the record to post */
-function runGate(sha) {
+function runGate(sha, base) {
   const trees = worktrees().filter((w) => w.head === sha && existsSync(w.path))
-  let tree = trees.find((w) => status(w.path, '--untracked-files=no') === '')
-  if (!tree && trees.length) refuse(`${trees[0].path} has the PR's commit but also uncommitted changes. Commit and push them, or move them aside, then try again.`)
+  // Untracked files could make a commit pass that is broken without them, so only a clean checkout counts.
+  let tree = trees.find((w) => status(w.path) === '')
+  const dirty = trees.filter((w) => status(w.path, '--untracked-files=no') !== '')
+  if (!tree && trees.length && dirty.length === trees.length) refuse(`${trees[0].path} has the PR's commit but also uncommitted changes. Commit and push them, or move them aside, then try again.`)
   let temp = null
   try {
     if (!tree) {
       temp = realpathSync(mkdtempSync(join(tmpdir(), 'vstack-gate-')))
-      git('worktree', 'add', '-q', '--detach', join(temp, 'tree'), sha)
+      // A clone, not a worktree: sandboxes often forbid writing to .git/worktrees.
+      const common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
+      git('clone', '-q', '--shared', '--no-checkout', common, join(temp, 'tree'))
+      git('-C', join(temp, 'tree'), 'fetch', '-q', common, `+refs/remotes/${base}:refs/remotes/${base}`)
+      git('-C', join(temp, 'tree'), 'checkout', '-q', '--detach', sha)
       tree = { path: join(temp, 'tree') }
     }
     const read = (f) => (existsSync(join(tree.path, f)) ? JSON.parse(readFileSync(join(tree.path, f), 'utf8')) : {})
     const pkg = read('package.json')
     if (temp && (Object.keys(pkg.dependencies ?? {}).length || Object.keys(pkg.devDependencies ?? {}).length)) {
+      if (trees.length) refuse(`${trees[0].path} has untracked files that are not in the PR, so a green gate would prove nothing. Commit, ignore or move them:\n${lines(status(trees[0].path)).slice(0, 10).join('\n')}`)
       refuse('No checkout has the PR\'s head commit. Check the branch out in a worktree with its dependencies installed, then run this again.')
     }
     const scripts = pkg.scripts ?? {}
-    const own = read('.claude/tiers.json').gate
+    const map = tryGit('show', `${base}:.claude/tiers.json`) // a PR cannot replace the gate it has to pass
+    const own = (map === null ? read('.claude/tiers.json') : JSON.parse(map)).gate
     const steps = own ? [own] : scripts.gate ? ['npm run gate']
       : [...Object.keys(scripts).filter((s) => /^(lint|typecheck|type-check)(:|$)/.test(s)), 'build', 'test'].filter((s) => scripts[s]).map((s) => `npm run ${s}`)
     if (!steps.length) refuse('This repo has no checks to run. Add a "gate" script to package.json, or a "gate" command to .claude/tiers.json.')
@@ -141,14 +157,18 @@ function runGate(sha) {
       if (r.status !== 0) refuse(`The gate is red on ${sha.slice(0, 7)}: \`${step}\` failed.\n${`${r.stdout}\n${r.stderr}`.trim().split('\n').slice(-40).join('\n')}`)
     }
     if (tryGit('-C', tree.path, 'rev-parse', 'HEAD') !== sha || status(tree.path, '--untracked-files=no') !== '') refuse('The checkout changed while the gate ran. Commit or discard that, then try again.')
-    const extra = temp ? [] : lines(status(tree.path))
-    return `Gate: PASS on \`${sha}\` (${steps.map((s) => `\`${s}\``).join(', ')})${extra.length ? `. ${extra.length} untracked file(s) were present and are not in this PR` : ''}`
+    return `Gate: PASS on \`${sha}\` (${steps.map((s) => `\`${s}\``).join(', ')})`
   } finally {
-    if (temp) { tryGit('worktree', 'remove', '--force', join(temp, 'tree')); rmSync(temp, { recursive: true, force: true }) }
+    if (temp) rmSync(temp, { recursive: true, force: true })
   }
 }
 
 // ---- after the merge ----------------------------------------------------------------------------
+/** Env files git ignores in a worktree that the parent checkout does not have an identical copy of. */
+const onlyCopies = (path, parent) => lines(tryGit('-C', path, 'ls-files', '-o', '-i', '--exclude-standard'))
+  .filter((f) => /^\.(env|dev\.vars)/.test(basename(f)) && !f.includes('node_modules/'))
+  .filter((f) => !existsSync(join(parent, f)) || !readFileSync(join(parent, f)).equals(readFileSync(join(path, f))))
+
 function cleanUp(pr) {
   const report = []
   const main = pr.baseRefName
@@ -167,15 +187,18 @@ function cleanUp(pr) {
   }
   const synced = parent.branch === main ? tryGit('-C', parent.path, 'merge', '-q', '--ff-only', pr.base) : tryGit('fetch', '-q', 'origin', `${main}:${main}`)
   report.push(synced === null ? `NOT synced: local ${main} has commits or changes that origin/${main} lacks. Look before resetting anything` : `${main} is at ${git('rev-parse', '--short', main)}, same as origin`)
-  // Worktrees and branches whose exact tip was merged through a PR, this one and leftovers.
+  // This PR's worktree, and local branches whose exact tip was merged through a PR. Other merged
+  // worktrees may have a session working in them, so they are only reported.
   const merged = new Map(JSON.parse(gh('pr', 'list', '--state', 'merged', '--limit', '200', '--json', 'headRefName,headRefOid')).map((p) => [p.headRefName, p.headRefOid]))
   if (!pr.keep) merged.set(pr.headRefName, pr.headRefOid)
   tryGit('worktree', 'prune')
   for (const w of worktrees().slice(1)) {
     if (!w.branch || merged.get(w.branch) !== w.head || w.branch === main) continue
     if (realpathSync(w.path) === cwd) report.push(`this worktree (${w.path}) is merged: leave it and remove it from ${parent.path}`)
+    else if (w.branch !== pr.headRefName) report.push(`${w.path} is merged too: remove it with /worktree-cleanup if nobody uses it`)
     else if (w.locked) report.push(`kept ${w.path}: locked by another session`)
     else if (status(w.path) !== '') report.push(`kept ${w.path}: merged, but it has uncommitted files`)
+    else if (onlyCopies(w.path, parent.path).length) report.push(`kept ${w.path}: ${onlyCopies(w.path, parent.path).join(', ')} may hold the only copy of a secret. Copy new keys to ${parent.path}, then remove it`)
     else if (tryGit('worktree', 'remove', w.path) !== null) report.push(`removed worktree ${w.path}`)
   }
   const busy = new Set(worktrees().map((w) => w.branch))
@@ -224,10 +247,11 @@ function merge(number) {
   if (!mapped && existsSync(join(git('rev-parse', '--show-toplevel'), '.claude/project-profile.md'))) {
     refuse('This repo describes its tiers only in prose. Copy the paths from .claude/project-profile.md into .claude/tiers.json ({"T2": [globs], "T1": [globs], "T0": [globs]}) in a PR first.')
   }
-  const tier = ['T0', 'T1', 'T2'].includes(flags.tier) && flags.tier > byPath ? flags.tier : byPath
+  const tier = flags.tier > byPath ? flags.tier : byPath
   pr.keep = JSON.parse(tryGit('show', `${pr.base}:.claude/tiers.json`) ?? '{}').integration === pr.headRefName
 
   const problems = []
+  if (pr.reviewDecision === 'CHANGES_REQUESTED') problems.push('A reviewer on GitHub requested changes. Resolve that with them first.')
   if (pr.isDraft) problems.push('It is a draft. If it is finished, run `gh pr ready` first.')
   if (pr.mergeable === 'CONFLICTING') problems.push(`It conflicts with ${pr.baseRefName}. Merge ${pr.base} into the branch, resolve, and push.`)
   problems.push(...reviewProblems(pr, tier))
@@ -238,7 +262,12 @@ function merge(number) {
 
   const gated = records(pr, 'gate').some((g) => g.sha === pr.headRefOid && g.pass === true)
   if (flags.check) return console.log(`#${pr.number} is ${tier}. Reviews complete (${pr.reviewers.join(', ')}). Gate ${gated ? 'already green on this commit' : 'not yet run on this commit'}.`)
-  const gate = gated ? `Gate: PASS on \`${pr.headRefOid}\` (record above)` : runGate(pr.headRefOid)
+  const gate = gated ? `Gate: PASS on \`${pr.headRefOid}\` (record above)` : runGate(pr.headRefOid, pr.base)
+  // The gate takes minutes: look again for a new commit or verdict.
+  const late = loadPr(number)
+  if (late.headRefOid !== pr.headRefOid) refuse('Someone pushed to the PR while the gate ran. Run this again.')
+  const objections = [...reviewProblems(late, tier), ...(late.reviewDecision === 'CHANGES_REQUESTED' ? ['A reviewer on GitHub requested changes.'] : [])]
+  if (objections.length) refuse(`This changed while the gate ran:\n${objections.map((p) => `- ${p}`).join('\n')}`)
   const body = ['### Vstack merge record', `Tier: ${tier}`, gate, `Reviews: ${pr.reviewers.join(', ')} (code by ${pr.producers.join(', ')})`,
     flags.verify && `Check after merge: ${flags.verify}`, red.length && `Failing checks ignored (${red.join(', ')}): ${flags['ignore-checks']}`,
     `<!-- vstack:gate ${JSON.stringify({ sha: pr.headRefOid, pass: true })} -->`].filter(Boolean).join('\n\n')
@@ -250,14 +279,14 @@ function merge(number) {
 }
 
 function review(number) {
-  const by = modelId(flags.by ?? refuse('--by <model id> is required, e.g. --by claude-sonnet-5-6'))
-  if (!/\d/.test(by)) refuse(`"${by}" is not an exact model id. Use e.g. claude-sonnet-5-6.`)
+  const by = exactId(flags.by ?? refuse('--by <model id> is required, e.g. --by claude-sonnet-5-6'))
+  if (!flags.sha) refuse('--sha <commit the reviewer read> is required: the branch may have moved since.')
   if (!['pass', 'fail'].includes(flags.verdict)) refuse('--verdict must be pass or fail')
   const notes = flags['notes-file'] ? readFileSync(flags['notes-file'], 'utf8') : flags.notes
   if (!notes?.trim()) refuse('Say what the review looked at and found: --notes or --notes-file.')
   const pr = loadPr(number)
   if (pr.producers.includes(by)) refuse(`${by} wrote this code, so its review cannot count. Use a different model.`)
-  const sha = flags.sha ? git('rev-parse', flags.sha) : pr.headRefOid
+  const sha = tryGit('rev-parse', '-q', '--verify', `${flags.sha}^{commit}`) ?? refuse(`There is no commit ${flags.sha} here.`)
   const body = `### Review by ${by}: ${flags.verdict.toUpperCase()}\n\n${notes.trim()}\n\nReviewed \`${sha}\`.\n\n<!-- vstack:review ${JSON.stringify({ reviewer: by, sha, verdict: flags.verdict })} -->`
   console.log(run('gh', ['pr', 'comment', String(pr.number), '--body-file', '-'], { input: body }))
 }
@@ -268,6 +297,7 @@ function tier(base) {
 }
 
 try {
+  readArgs()
   const [command, target] = pos
   if (flags.help || !command) console.log(USAGE)
   else if (command === 'merge' && target) merge(target)

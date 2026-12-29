@@ -25,7 +25,8 @@ test('broad git add', () => {
   for (const c of ['git add -A', 'git add .', 'git add --all', 'git add -Av', 'cd . && git add -- .', `git -C ${dir} add -A`, 'if true; then git add .; fi',
     'x=$(git add -A)', 'git status\ngit add .', '(git add .)', 'git add . > /dev/null 2>&1']) blocks(c, /by name[\s\S]*b\.js/)
   for (const c of ['git add b.js', 'git add -A src/', 'git add -n .', 'echo "git add -A"', 'git commit -m "never git add ."', 'grep -r "git add ." docs',
-    "cat > x.md <<'EOF'\ngit add -A\nEOF", 'git log # git add .', 'git commit -m "$(cat <<\'EOF\'\nit\'s "fine"\ngit add .\nEOF\n)"']) silent(c)
+    "cat > x.md <<'EOF'\ngit add -A\nEOF", 'git log # git add .', 'git commit -m "$(cat <<\'EOF\'\nit\'s "fine"\ngit add .\nEOF\n)"',
+    'cat <<\\EOF\ngit add .\nEOF', "echo $'don\\'t; git add .'"]) silent(c)
   silent('git init && git add .', mkdtempSync(join(tmpdir(), 'none-')))
 })
 
@@ -40,6 +41,29 @@ test('code commits on main', () => {
   silent('git commit -m x')
 })
 
+test('changes made in the same command as the commit', () => {
+  for (const c of ['echo x > c.js && git add c.js && git commit -m x', "cat > c.js <<'EOF'\nx\nEOF\ngit add c.js && git commit -m x", 'echo b >> a.js && git commit -am x',
+    'echo b >> a.js && git add a.js && git commit -m x', 'git rm a.js && git commit -m x', 'git mv a.js b.js && git commit -m x']) blocks(c, /on `main`[\s\S]*\.js/)
+  silent('echo x > c.md && git add c.md && git commit -m x')
+  silent('echo x > /tmp/c.js && git commit -am x')
+  sh('echo b >> a.js')
+  blocks('git add -u && git commit -m x', /on `main`/)
+})
+
+test('commits that are not code on main', () => {
+  sh('git push -q origin main:refs/heads/remote-only && git fetch -q && echo b >> a.js && echo b >> a.md && git add a.js')
+  for (const c of ['git checkout remote-only && git commit -am x', 'git switch remote-only && git commit -am x', 'gh pr checkout 3 && git commit -am x', 'git commit -m docs a.md',
+    'git commit -m a.js a.md']) silent(c)
+  blocks('git commit -i -m docs a.md', /on `main`/)
+})
+
+test('directories and subshells', () => {
+  const other = realpathSync(mkdtempSync(join(tmpdir(), 'guard-feat-')))
+  sh(`git worktree add -q ${other}/wt feat && echo b >> ${other}/wt/a.js && echo b >> a.js`)
+  for (const c of [`pushd ${other}/wt && git commit -am x`, `(cd ${other}/wt && git commit -am x)`, `cd ${other}/wt && git commit -am x`]) silent(c)
+  for (const c of [`(cd ${other}/wt && ls); git commit -am x`, `pushd ${other}/wt; popd; git commit -am x`, `x=$(cd ${other}/wt && pwd); git commit -am x`]) blocks(c, /on `main`/)
+})
+
 test('no remote means no shared main', () => {
   sh('git remote remove origin && echo b >> a.js')
   silent('git commit -am x')
@@ -52,7 +76,8 @@ test('force pushes', () => {
 })
 
 test('direct merges', () => {
-  for (const c of ['gh pr merge 3 --squash', 'gh pr merge', 'cd x && gh pr merge 3 --merge --delete-branch', 'gh api -X PUT repos/a/b/pulls/3/merge']) blocks(c, /vstack merge/)
+  for (const c of ['gh pr merge 3 --squash', 'gh pr merge', 'cd x && gh pr merge 3 --merge --delete-branch', 'gh api -X PUT repos/a/b/pulls/3/merge', 'gh -R a/b pr merge 3', 'gh --repo a/b pr merge 3',
+    'timeout 60 gh pr merge 3', 'bash -c "gh pr merge 3"', 'if gh pr merge 3; then echo ok; fi', '/opt/homebrew/bin/gh pr merge 3', 'echo $((1<<n))\ngh pr merge 3']) blocks(c, /vstack merge/)
   for (const c of ['gh pr view 3', 'gh pr merge --help', 'gh pr comment 3 --body "do not gh pr merge"', 'gh api repos/a/b/pulls/3', 'vstack merge 3']) silent(c)
 })
 
@@ -60,11 +85,13 @@ test('remote env vars need a local copy', () => {
   assert.deepEqual(envKeysSet('printf x | vercel env add FOO production'), ['FOO'])
   assert.deepEqual(envKeysSet('npx vercel@latest env add FOO; gh secret set BAR --body x; supabase secrets set A=1 B=2'), ['FOO', 'BAR', 'A', 'B'])
   assert.deepEqual(envKeysSet('vercel env ls; vercel env pull; gh secret list; echo "vercel env add X"'), [])
+  assert.deepEqual(envKeysSet('gh secret set --env production A; netlify env:set --context production B v; wrangler secret put --env staging C; gh secret set -R a/b D; vercel --token t env add E'), ['A', 'B', 'C', 'D', 'E'])
   assert.match(after('gh secret set BAR --body x', dir), /BAR/)
   writeFileSync(join(dir, '.env.local'), 'BAR=x\n')
   assert.equal(after('gh secret set BAR --body x', dir), null)
   sh('git worktree add -q wt feat')
   assert.equal(after('gh secret set BAR --body x', join(dir, 'wt')), null)
+  assert.equal(after(`cd ${dir} && gh secret set BAR --body x`, tmpdir()), null)
 })
 
 test('as a hook: exit 2 with the reason, else silent; bad input never blocks', () => {
@@ -97,4 +124,6 @@ test('register: adds the hook once, keeps other settings, saves the old file', (
   assert.equal(s.hooks.PreToolUse.length, 2)
   assert.equal(s.hooks.PostToolUse.length, 1)
   assert.equal(readdirSync(dir).filter((f) => f.includes('before-vstack')).length, 1)
+  writeFileSync(file, '')
+  assert.match(run(), /added/)
 })
