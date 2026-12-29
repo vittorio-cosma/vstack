@@ -40,7 +40,7 @@ Follow **`~/skills/plan/SKILL.md`** steps 1–8:
 1. **Doc router** — per `.cursorrules` §1; read only domain docs that match the task.
 2. **Scoped reads** — domain docs, `master-state.md` §2–§4 if task is broad.
 3. **Checklist** — ordered implementation checklist with concrete file/function targets.
-4. **`### PR strategy`** — exact branch name (`feat/`, `fix/`, or `chore/`) + single-PR declaration (or stacked PR series with merge order).
+4. **`### PR strategy`** — exact branch name (`feat/`, `fix/`, or `chore/`) + single-PR declaration (or stacked PR series with merge order). Work in two or more phases follows **`~/skills/_shared/phased-plan.md`**: phase format, numbering, PR titles.
 5. **`### Doc delta`** — list every doc path that must change; mark `no change` explicitly for docs you read and did not change.
 6. **`### Constraints`** — caller-specific constraints from the user request.
 7. **`/explain`** — plain-language summary for non-technical review.

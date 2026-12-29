@@ -66,6 +66,8 @@ If neither condition is met → **HALT** with the message above. Do not attempt 
 
 ## Phase 3 — Execute
 
+**Phased plan** (has `## Phase` sections): before the first slice, follow "After approval" in **`~/skills/_shared/phased-plan.md`**. Skip it if the roadmap file on the default branch already has these phases. Then execute one slice per PR.
+
 Delegate to **`implement-agent`** (`~/skills/agents/implement-agent.md`) per **`~/skills/_shared/subagent-delegation.md`**.
 
 **Prompt must include:**
