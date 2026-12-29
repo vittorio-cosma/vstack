@@ -14,7 +14,8 @@
 # Env knobs:
 #   ROADMAP_OWNER          owner login (default: @me)
 #   ROADMAP_PROJECT_TITLE  project title (default: the one already in .claude/roadmap.json; else
-#                          "<repo> roadmap" with ROADMAP_PLAN, "Vstack Roadmap" without)
+#                          "Vstack Roadmap"). With ROADMAP_PLAN: "<repo> roadmap", unless the
+#                          config already has a plan
 #   ROADMAP_PLAN           plan file to draw the gantt from (see roadmap-publish.py); kept on re-runs
 
 set -uo pipefail
@@ -32,16 +33,17 @@ if ! gh project list --owner "$OWNER" --limit 1 >/dev/null 2>&1; then
   exit 1
 fi
 
-# The config is gitignored, so it lives in the main checkout, where roadmap-publish.py reads it.
-common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) && cd "$(dirname "$common")"
 repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
-
-# A repo drawn from a plan gets its own project; epics share one.
-if [ -n "${ROADMAP_PLAN:-}" ] && [ -z "$repo" ]; then
-  echo "❌ ROADMAP_PLAN needs a GitHub repo, and none was found here."; exit 1
-fi
 TITLE="${ROADMAP_PROJECT_TITLE:-}"
-[ -n "$TITLE" ] || TITLE=$(jq -r '.title // empty' .claude/roadmap.json 2>/dev/null)
+keep='.title // empty'
+if [ -n "${ROADMAP_PLAN:-}" ]; then
+  [ -n "$repo" ] || { echo "❌ ROADMAP_PLAN needs a GitHub repo, and none was found here."; exit 1; }
+  # The config is gitignored, so it lives in the main checkout, where roadmap-publish.py reads it.
+  cd "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")" || exit 1
+  # A repo drawn from a plan gets its own project; one set up only for epics may be on a shared one.
+  keep='select(.plan) | .title // empty'
+fi
+[ -n "$TITLE" ] || TITLE=$(jq -r "$keep" .claude/roadmap.json 2>/dev/null)
 [ -n "$TITLE" ] || TITLE="${ROADMAP_PLAN:+${repo##*/} roadmap}"
 TITLE="${TITLE:-Vstack Roadmap}"
 

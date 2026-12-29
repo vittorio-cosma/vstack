@@ -56,7 +56,7 @@ several phases (`~/skills/_shared/phased-plan.md`). To do it by hand, name the p
 ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
 ```
-The repo gets its own Project, `<repo> roadmap`, unless its config already names one.
+The repo gets its own Project, `<repo> roadmap`, unless its config already has a plan.
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
 PR that names a slice counts as that slice. The plan format is

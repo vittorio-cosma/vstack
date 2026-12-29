@@ -163,7 +163,7 @@ esac
 
 class Init(unittest.TestCase):
     def run_init(self, before=None, **env):
-        """Run roadmap-init.sh from a linked worktree; return (project title, main checkout's config, output)."""
+        """Run roadmap-init.sh from a linked worktree; return (project title, config, output)."""
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             main, tree = d / "main", d / "tree"
@@ -181,18 +181,22 @@ class Init(unittest.TestCase):
                                capture_output=True, env=dict(clean, PATH="%s:%s" % (d, clean["PATH"]),
                                                              LOG=str(d / "log"), **env))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertFalse((tree / ".claude").exists())
+            self.assertFalse((tree / ".claude").exists() and "ROADMAP_PLAN" in env)
             made = (d / "log").read_text().split("--title ")[1].split(" --format")[0]
-            return made, json.loads((main / ".claude/roadmap.json").read_text()), r.stdout
+            return made, json.loads(((main if "ROADMAP_PLAN" in env else tree) / ".claude/roadmap.json").read_text()), r.stdout
 
     def test_a_plan_gets_its_own_project_and_a_readme_line(self):
         title, cfg, out = self.run_init(ROADMAP_PLAN="docs/plans/roadmap.md")
         self.assertEqual((title, cfg["title"], cfg["plan"]), ("shop roadmap", "shop roadmap", "docs/plans/roadmap.md"))
         self.assertIn('src="https://github.com/o/shop/raw/roadmap/gantt-light.svg"', out)
 
-    def test_existing_title_is_kept_and_epics_still_share_one(self):
-        title, cfg, _ = self.run_init(before={"title": "Mine", "skip": ["A"]}, ROADMAP_PLAN="p.md")
-        self.assertEqual((title, cfg["skip"]), ("Mine", ["A"]))
+    def test_a_planned_repo_keeps_its_project_and_an_epic_one_does_not(self):
+        old = {"title": "Vstack Roadmap", "skip": ["A"]}
+        title, cfg, _ = self.run_init(before=dict(old, plan="p.md"), ROADMAP_PLAN="p.md")
+        self.assertEqual((title, cfg["skip"]), ("Vstack Roadmap", ["A"]))
+        self.assertEqual(self.run_init(before=old, ROADMAP_PLAN="p.md")[0], "shop roadmap")
+
+    def test_without_a_plan_nothing_changes(self):
         self.assertEqual(self.run_init()[0], "Vstack Roadmap")
 
 
