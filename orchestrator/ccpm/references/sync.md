@@ -50,22 +50,22 @@ bash references/scripts/roadmap.sh          # ROADMAP_FIXTURE=<file.json> render
 ### Work that runs from a plan file instead of epics
 
 Epics reach the Project through Epic Sync. Work driven by a plan in `docs/plans/` and slice PRs never
-passes through it, so the Project stays empty. For such a repo, name the plan once:
+passes through it, so the Project stays empty. `/plan` and `/implement` set such a repo up when a plan has
+several phases (`~/skills/_shared/phased-plan.md`). To do it by hand, name the plan once:
 ```bash
 ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
 ```
+The repo gets its own Project, `<repo> roadmap`, unless its config already has a plan.
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
 PR that names a slice counts as that slice. The plan format is
 in the script's docstring. Add `"skip": ["A"]` to `.claude/roadmap.json` for phases without PRs.
 
 Each publish updates one Project item per phase and a generated `roadmap` branch holding the chart and
-a slice table. `main` gets no bot commits. Never edit or delete that branch. Show the chart in the README
-(keep it on one line, or GitHub breaks the tag apart):
-```html
-<a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
-```
+a slice table. `main` gets no bot commits. Never edit or delete that branch. `roadmap-init.sh` prints the
+README line that shows the chart; keep it on one line, or GitHub breaks the tag apart.
+
 Two hooks in `~/.claude/settings.json` keep it current, once per machine. In repos without a plan they
 only log a line, and they never block the PR command. The `grep` is needed because `if` also matches any
 command it cannot fully parse, such as one containing `$(...)`:

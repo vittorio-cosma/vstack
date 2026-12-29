@@ -4,6 +4,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 import xml.dom.minidom
@@ -139,6 +141,63 @@ class Publish(unittest.TestCase):
         with mock.patch.object(rp, "ghj", side_effect=[refs, rp.Fail("HTTP 404")]):
             with self.assertRaisesRegex(rp.Fail, "not touching"):
                 rp.published("o/r")
+
+
+    def test_phased_plan_guide_example_parses(self):
+        guide = Path(__file__).parents[4] / "skills/_shared/phased-plan.md"
+        example = guide.read_text().split("```markdown\n")[1].split("```")[0]
+        _, phases = rp.parse_plan(example)
+        self.assertEqual([(p["key"], len(p["slices"])) for p in phases], [("1", 2), ("2", 1)])
+
+
+FAKE_GH = """#!/bin/bash
+case "$*" in
+  "repo view"*) echo o/shop ;;
+  "project create"*) echo "$*" >> "$LOG"; echo '{"number": 7, "id": "P7"}' ;;
+  "project field-list"*) echo '{"fields": [{"name": "Start", "id": "S"}, {"name": "Target", "id": "T"}]}' ;;
+  "project list"*) echo '{"projects": []}' ;;
+  "api user"*) echo o ;;
+esac
+"""
+
+
+class Init(unittest.TestCase):
+    def run_init(self, before=None, **env):
+        """Run roadmap-init.sh from a linked worktree; return (project title, config, output)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            main, tree = d / "main", d / "tree"
+            git = ["git", "-C", str(main), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+            subprocess.run(["git", "init", "-q", str(main)], check=True)
+            subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            subprocess.run(git + ["worktree", "add", "-q", str(tree)], check=True, capture_output=True)
+            if before:
+                (main / ".claude").mkdir()
+                (main / ".claude/roadmap.json").write_text(json.dumps(before))
+            (d / "gh").write_text(FAKE_GH)
+            (d / "gh").chmod(0o755)
+            clean = {k: v for k, v in os.environ.items() if not k.startswith(("ROADMAP_", "GIT_"))}
+            r = subprocess.run(["bash", str(Path(__file__).with_name("roadmap-init.sh"))], cwd=tree, text=True,
+                               capture_output=True, env=dict(clean, PATH="%s:%s" % (d, clean["PATH"]),
+                                                             LOG=str(d / "log"), **env))
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertFalse((tree / ".claude").exists() and "ROADMAP_PLAN" in env)
+            made = (d / "log").read_text().split("--title ")[1].split(" --format")[0]
+            return made, json.loads(((main if "ROADMAP_PLAN" in env else tree) / ".claude/roadmap.json").read_text()), r.stdout
+
+    def test_a_plan_gets_its_own_project_and_a_readme_line(self):
+        title, cfg, out = self.run_init(ROADMAP_PLAN="docs/plans/roadmap.md")
+        self.assertEqual((title, cfg["title"], cfg["plan"]), ("shop roadmap", "shop roadmap", "docs/plans/roadmap.md"))
+        self.assertIn('src="https://github.com/o/shop/raw/roadmap/gantt-light.svg"', out)
+
+    def test_a_planned_repo_keeps_its_project_and_an_epic_one_does_not(self):
+        old = {"title": "Vstack Roadmap", "skip": ["A"]}
+        title, cfg, _ = self.run_init(before=dict(old, plan="p.md"), ROADMAP_PLAN="p.md")
+        self.assertEqual((title, cfg["skip"]), ("Vstack Roadmap", ["A"]))
+        self.assertEqual(self.run_init(before=old, ROADMAP_PLAN="p.md")[0], "shop roadmap")
+
+    def test_without_a_plan_nothing_changes(self):
+        self.assertEqual(self.run_init()[0], "Vstack Roadmap")
 
 
 if __name__ == "__main__":
