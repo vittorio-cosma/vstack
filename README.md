@@ -30,7 +30,7 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 | [`skills/`](skills/INDEX.md) | The skill arsenal (`/plan`, `/implement`, `/review`, `/merge`, the design chain, the QA tail, …). |
 | `skills/_shared/` | Contracts shared by the skills. [`models.md`](skills/_shared/models.md) is the live model policy. |
 | `skills/agents/` | Subagent definitions, including the model-policy agent and the learning agent. |
-| `skills/bin/` | `skills-lint.sh` (the check for this repo) and `install-agents.sh`. |
+| `skills/bin/` | `skills-lint.sh` (the check for this repo), `install-agents.sh` and `usage-wakeup.py` (continues background sessions after a usage limit). |
 | [`template/`](template/README.md) | The scaffold for a new project that uses Vstack. |
 | `install.sh` | Wires a machine to this checkout. |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Whose work is included, and under which licence. |
@@ -52,6 +52,18 @@ points elsewhere (it warns and skips): `~/skills` → `skills/`, one
 link in `~/.claude/skills/` per skill named in `skills/global-skills.txt`, the orchestrator skill,
 and the agents in `~/.claude/agents/`. The clone must live at `~/vstack` — skills and the template
 refer to that path. To uninstall, delete those links and the clone.
+
+### Continue after a usage limit (optional)
+
+```sh
+python3 ~/vstack/skills/bin/usage-wakeup.py install
+```
+
+When a background session is stopped by your plan's 5-hour limit, this wakes it after the reset so
+it continues without you. Agents are also warned at 85% so they save their work first. Unlike
+`install.sh`, it edits `~/.claude/settings.json`: it adds three hooks and wraps your statusline
+command, and keeps a backup beside the file. `uninstall` removes exactly what it added; run it
+before deleting the clone. Details and limits: [`usage-pacer.md`](skills/_shared/usage-pacer.md).
 
 ### Your own private skills (optional)
 
@@ -81,7 +93,8 @@ and `gh`.
 
 - `~/skills` points into this checkout, so an edit here is live for every Claude Code session on
   the machine at once. Work in a worktree and land on `main`; keep `~/vstack` on `main`.
-- Check before landing: `bash skills/bin/skills-lint.sh`, and `bash -n` on any script touched.
+- Check before landing: `bash skills/bin/skills-lint.sh`, `bash -n` on any script touched,
+  and `python3 skills/bin/test_usage_wakeup.py` if you changed the usage wake-up.
   The lint resolves `~/skills/...` references against the installed tree, so a shared file added
   or removed only on a branch is checked properly once that branch is what `~/vstack` has
   checked out — re-run it on `main` after landing.
