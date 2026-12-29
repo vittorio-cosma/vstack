@@ -54,7 +54,6 @@ passes through it, so the Project stays empty. For such a repo, name the plan on
 ```bash
 ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
-python3 references/scripts/roadmap-publish.py install    # macOS: refresh every 5 minutes (once per machine)
 ```
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
@@ -67,8 +66,16 @@ a slice table. `main` gets no bot commits. Never edit or delete that branch. Sho
 ```html
 <a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
 ```
-The timer covers repos directly under the home folder (`~/<repo>`). Refreshes stop while the machine is asleep or offline and catch up afterwards. Log:
-`~/.claude/vstack-roadmap.log`. `roadmap-publish.py uninstall` removes the timer.
+Two hooks in `~/.claude/settings.json` keep it current, once per machine. They do nothing in repos
+without a plan, and never block the PR command:
+```json
+"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "if": "Bash(gh pr create *)", "timeout": 120,
+  "command": "python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true"}]}],
+"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "if": "Bash(gh pr merge *)", "timeout": 120,
+  "command": "(same command)"}]}]
+```
+The refresh runs before the merge, so the PR being merged shows as in review until the next refresh.
+PRs opened or merged on github.com do not trigger one; run `publish` by hand if that matters.
 
 Every rendering path degrades cleanly — no scope, no project, or no dated epics each print a one-line
 hint instead of an error.

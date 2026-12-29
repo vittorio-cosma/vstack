@@ -3,6 +3,7 @@
 import contextlib
 import importlib.util
 import io
+import json
 import tempfile
 import unittest
 import xml.dom.minidom
@@ -94,18 +95,17 @@ class Draw(unittest.TestCase):
 
 
 class Publish(unittest.TestCase):
-    def test_due(self):
-        still, moving = model(pr(1, "B1"))["phases"], model(pr(1, "B1", end=None))["phases"]
-        due = lambda age, digest="d", source="s", phases=still: rp.due(
-            {"digest": "d", "source": "s", "generated": NOW - age}, digest, source, phases, NOW)
-        self.assertTrue(rp.due({}, "d", "s", still, NOW))
-        self.assertTrue(due(60, digest="other"))
-        self.assertFalse(due(60, phases=moving))
-        self.assertTrue(due(3700, phases=moving))
-        self.assertFalse(due(3700))
-        self.assertFalse(due(60, source="other"))
-        self.assertTrue(due(3700, source="other"))
-        self.assertTrue(due(90000))
+    def test_unchanged_roadmap_is_not_republished(self):
+        with mock.patch.object(rp, "load", return_value=model(pr(1, "B1"))), \
+                mock.patch.object(rp, "push_files") as push:
+            with mock.patch.object(rp, "published", return_value=(None, {})):
+                rp.publish({"plan": "p"}, "o/r", NOW)
+            state = json.loads(push.call_args[0][1]["state.json"])
+            with mock.patch.object(rp, "published", return_value=("h", state)):
+                self.assertEqual(rp.publish({"plan": "p"}, "o/r", NOW + 60), "up to date")
+                self.assertEqual(push.call_count, 1)
+                rp.publish({"plan": "p"}, "o/r", NOW + 3700)
+        self.assertEqual(push.call_count, 2)
 
     def test_load_ignores_merges_into_other_branches_and_uses_the_first_plan_commit(self):
         prs = [dict(pr(1, "B1"), baseRefName="main"), dict(pr(2, "B2"), baseRefName="feat/x"),
@@ -115,20 +115,15 @@ class Publish(unittest.TestCase):
             m = rp.load({"plan": "p"}, "o/r")
         self.assertEqual([s["state"] for s in phase(m, "B")["slices"]], ["done", "todo", "todo"])
 
-    def test_one_broken_config_does_not_stop_the_others(self):
-        with tempfile.TemporaryDirectory() as d:
-            home = Path(d)
-            for name, text in (("a", "{oops"), ("b", "[]"), ("c", '{"plan": "p"}')):
-                (home / name / ".claude").mkdir(parents=True)
-                (home / name / ".claude/roadmap.json").write_text(text)
-            with mock.patch.object(rp.Path, "home", return_value=home), \
-                    mock.patch.object(rp, "LOCK", home / ".claude/lock"), \
-                    mock.patch.object(rp, "repo_of", return_value="o/r"), \
-                    mock.patch.object(rp, "publish", return_value="up to date") as publish, \
-                    contextlib.redirect_stderr(io.StringIO()) as err:
-                self.assertEqual(rp.main(["publish", "--all"]), 1)
-        self.assertEqual(publish.call_count, 1)
-        self.assertIn("not valid JSON", err.getvalue())
+    def test_broken_or_missing_config_is_reported(self):
+        for text, want in (("{oops", "not valid JSON"), ("[]", "no \"plan\"")):
+            with tempfile.TemporaryDirectory() as d:
+                (Path(d) / ".claude").mkdir()
+                (Path(d) / ".claude/roadmap.json").write_text(text)
+                with mock.patch.object(rp, "here", return_value=Path(d)), \
+                        contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(rp.main(["publish"]), 1)
+            self.assertIn(want, err.getvalue())
 
     def test_project_failure_still_publishes_chart_and_retries(self):
         with mock.patch.object(rp, "load", return_value=model(pr(1, "B1"))), \
