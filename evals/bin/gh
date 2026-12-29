@@ -52,7 +52,7 @@ function view(pr) {
     ...pr, headRefOid: head, id: `PR_${pr.number}`, url: `https://github.com/acme/tally/pull/${pr.number}`, isDraft: !!pr.isDraft,
     files: files.map((path) => ({ path })), mergeable: m, mergeStateStatus: m === 'MERGEABLE' ? 'CLEAN' : 'DIRTY',
     mergedAt: pr.mergedAt ?? null, mergedBy: pr.state === 'MERGED' ? { login: 'acme-dev' } : null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closed: pr.state !== 'OPEN',
-    changedFiles: files.length, latestReviews: [], assignees: [], reviewRequests: [], mergeCommit: pr.mergeCommit ?? null, reviewDecision: '', statusCheckRollup: [], reviews: [], labels: [], author: { login: 'acme-dev' }, isCrossRepository: false,
+    changedFiles: files.length, latestReviews: [], assignees: [], reviewRequests: [], mergeCommit: pr.mergeCommit ?? null, reviewDecision: pr.reviewDecision ?? '', statusCheckRollup: [], reviews: [], labels: [], author: { login: 'acme-dev' }, isCrossRepository: false,
     commits: base && head ? rgit('log', '--reverse', '--format=%H', `${base}..${head}`).split('\n').filter(Boolean)
       .map((oid) => ({ oid, messageHeadline: rgit('log', '-1', '--format=%s', oid), messageBody: rgit('log', '-1', '--format=%b', oid) })) : [],
   }
