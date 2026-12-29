@@ -21,7 +21,7 @@ const state = () => JSON.parse(readFileSync(join(dir, '.git/fake-gh.json'), 'utf
 const edit = (fn) => { const prs = state(); fn(prs); writeFileSync(join(dir, '.git/fake-gh.json'), JSON.stringify({ prs })) }
 const refuses = (args, re) => { const r = vstack(args); assert.equal(r.ok, false, r.out); assert.match(r.out, re); assert.equal(state()[0].state, 'OPEN') }
 const merges = (args, cwd) => { const r = vstack(args, cwd); assert.ok(r.ok, r.out); assert.equal(state()[0].method, 'squash'); return r.out }
-const review = (by, verdict = 'pass') => { const r = vstack(['review', '1', '--by', by, '--verdict', verdict, '--notes', 'Read the diff.']); assert.ok(r.ok, r.out) }
+const review = (by, verdict = 'pass') => { const r = vstack(['review', '1', '--by', by, '--sha', sh(`git rev-parse origin/${state()[0].headRefName}`), '--verdict', verdict, '--notes', 'Read the diff.']); assert.ok(r.ok, r.out) }
 
 /** A PR that changes one file, written by the given model. */
 function pr(file, by = 'Opus 5.6 (1M context)', branch = 'feat/x') {
@@ -66,7 +66,7 @@ test('T0: one review by another model, then it lands and cleans up', () => {
 
 test('reviews by the producer do not count', () => {
   pr('docs/a.md')
-  assert.match(vstack(['review', '1', '--by', OPUS, '--verdict', 'pass', '--notes', 'x']).out, /wrote this code/)
+  assert.match(vstack(['review', '1', '--by', OPUS, '--sha', 'HEAD', '--verdict', 'pass', '--notes', 'x']).out, /wrote this code/)
   sh(`gh pr comment 1 --body '<!-- vstack:review {"reviewer":"${OPUS}","sha":"'$(git rev-parse HEAD)'","verdict":"pass"} -->'`)
   refuses(['merge', '1'], /that model wrote the code/)
 })
@@ -177,4 +177,95 @@ test('an integration branch survives its merge', () => {
   review(SONNET)
   merges(['merge', '1'])
   assert.match(sh('git ls-remote --heads origin'), /refs\/heads\/develop/)
+})
+
+test('a model cannot pass its own code under another spelling', () => {
+  pr('docs/a.md')
+  for (const by of ['Claude Opus 5.6', 'claude-opus-5.6', 'claude-opus-5-6[1m]', 'claude-opus-5-6-20261001']) assert.match(vstack(['review', '1', '--by', by, '--sha', 'HEAD', '--verdict', 'pass', '--notes', 'x']).out, /wrote this code/, by)
+  for (const by of ['opus-5-6', 'my-claude-opus-5-6', 'claude-opus']) assert.match(vstack(['review', '1', '--by', by, '--sha', 'HEAD', '--verdict', 'pass', '--notes', 'x']).out, /not an exact model id/, by)
+  sh(`gh pr comment 1 --body '<!-- vstack:review {"reviewer":"opus five","sha":"'$(git rev-parse HEAD)'","verdict":"pass"} -->'`)
+  refuses(['merge', '1'], /needs a passing review/)
+  review(SONNET)
+  refuses(['merge', '1', '--producer', 'opus'], /not an exact model id/)
+})
+
+test('a review names the commit it read', () => {
+  pr('lib/u.js')
+  assert.match(vstack(['review', '1', '--by', SONNET, '--verdict', 'pass', '--notes', 'x']).out, /--sha/)
+  assert.match(vstack(['review', '1', '--by', SONNET, '--sha', 'beef', '--verdict', 'pass', '--notes', 'x']).out, /no commit beef/)
+})
+
+test('options with a typo are errors', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  refuses(['merge', '1', '--tier', 't2'], /must be T1 or T2/)
+  refuses(['merge', '1', '--chekc', 'x'], /Unknown option --chekc/)
+  refuses(['merge', '1', '--tier', 'T2', '--verify', 'x'], /is T2/)
+})
+
+test('whitespace is code: changing it voids a review', () => {
+  pr('lib/u.py')
+  review(SONNET)
+  sh("sed -i.bak 's/^export/    export/' lib/u.py && rm lib/u.py.bak && git commit -qam indent && git push -q")
+  refuses(['merge', '1'], /stale/)
+})
+
+test('the gate runs on the commit, not on untracked files', () => {
+  sh(`echo '{"scripts":{"gate":"test -f lib/needed.js"}}' > package.json && git commit -qam gate && git push -q`)
+  pr('lib/u.js')
+  review(SONNET)
+  sh('echo x > lib/needed.js')
+  refuses(['merge', '1'], /gate is red/)
+  sh(`echo '{"scripts":{"gate":"test -f lib/needed.js"},"dependencies":{"a":"1"}}' > package.json && git add package.json && git commit -qm dep && git push -q`)
+  review(SONNET)
+  refuses(['merge', '1'], /untracked files[\s\S]*needed\.js/)
+})
+
+test('a PR cannot replace the gate it has to pass', () => {
+  sh(`echo '{"T0":["**/*.md"],"gate":"! grep -rq BROKEN lib"}' > .claude/tiers.json && git commit -qam gate && git push -q`)
+  pr('lib/u.js')
+  sh(`echo '// BROKEN' >> lib/u.js && echo '{"T0":["**/*.md"],"gate":"true"}' > .claude/tiers.json && git commit -qam x && git push -q`)
+  review(SONNET)
+  refuses(['merge', '1'], /gate is red/)
+})
+
+test('the PR that adds the first tier map is judged by the defaults too', () => {
+  sh('git rm -q .claude/tiers.json && git commit -qm none && git push -q')
+  pr('lib/billing/a.js')
+  sh(`mkdir -p .claude && echo '{"T0":["**"]}' > .claude/tiers.json && git add .claude && git commit -qm map && git push -q`)
+  refuses(['merge', '1'], /is T2/)
+})
+
+test('a verdict posted while the gate runs still counts', () => {
+  // The gate itself posts the objection.
+  sh(`echo '{"scripts":{"gate":"bash .git/late.sh"}}' > package.json && git commit -qam gate && git push -q`)
+  pr('lib/u.js')
+  review(SONNET)
+  const sha = sh('git rev-parse HEAD')
+  writeFileSync(join(dir, '.git/late.sh'), `gh pr comment 1 --body '<!-- vstack:review {"reviewer":"${FABLE}","sha":"${sha}","verdict":"fail"} -->'\n`)
+  refuses(['merge', '1'], /while the gate ran[\s\S]*fable-5-2 found/)
+})
+
+test('changes requested on GitHub block', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  edit(([p]) => { p.reviewDecision = 'CHANGES_REQUESTED' })
+  refuses(['merge', '1'], /requested changes/)
+})
+
+test('cleanup keeps the only copy of an env file, and other sessions\' worktrees', () => {
+  sh('echo .env.local > .gitignore && git add .gitignore && git commit -qm ignore && git push -q')
+  pr('docs/a.md', 'Opus 5.6', 'feat/other')
+  review(SONNET)
+  sh('git switch -q main && git worktree add -q other feat/other')
+  merges(['merge', '1'])
+  sh('git worktree list | grep -q other || git worktree add -q -b feat/other other', dir)
+  const second = (extra) => {
+    sh(`git switch -qc feat/y main && echo y >> docs/a.md && git commit -qam y -m 'Co-Authored-By: Claude Opus 5.6 <x@y.z>' && git push -q -u origin feat/y && gh pr create --title y --body y && git switch -q main && git worktree add -q y feat/y && ${extra}`)
+    const r = vstack(['review', '2', '--by', SONNET, '--sha', 'feat/y', '--verdict', 'pass', '--notes', 'x'])
+    assert.ok(r.ok, r.out)
+    return vstack(['merge', '2']).out
+  }
+  assert.match(second('echo KEY=1 > y/.env.local'), /kept .*\/y: \.env\.local may hold the only copy/)
+  assert.equal(sh('cat y/.env.local'), 'KEY=1')
 })

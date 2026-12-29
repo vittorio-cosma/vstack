@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 const [file, guard] = process.argv.slice(2)
-const settings = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+const settings = JSON.parse((existsSync(file) && readFileSync(file, 'utf8').trim()) || '{}')
 const command = `node "${guard}"`
 let changed = false
 settings.hooks ??= {}
