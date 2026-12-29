@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Tests for roadmap-publish.py. Run: python3 orchestrator/ccpm/references/scripts/test_roadmap_publish.py"""
+import contextlib
 import importlib.util
+import io
+import tempfile
 import unittest
 import xml.dom.minidom
 from pathlib import Path
@@ -93,13 +96,39 @@ class Draw(unittest.TestCase):
 class Publish(unittest.TestCase):
     def test_due(self):
         still, moving = model(pr(1, "B1"))["phases"], model(pr(1, "B1", end=None))["phases"]
-        st = lambda age: {"digest": "d", "generated": NOW - age}
-        self.assertTrue(rp.due({}, "d", still, NOW))
-        self.assertTrue(rp.due(st(60), "other", still, NOW))
-        self.assertFalse(rp.due(st(60), "d", moving, NOW))
-        self.assertTrue(rp.due(st(3700), "d", moving, NOW))
-        self.assertFalse(rp.due(st(3700), "d", still, NOW))
-        self.assertTrue(rp.due(st(90000), "d", still, NOW))
+        due = lambda age, digest="d", source="s", phases=still: rp.due(
+            {"digest": "d", "source": "s", "generated": NOW - age}, digest, source, phases, NOW)
+        self.assertTrue(rp.due({}, "d", "s", still, NOW))
+        self.assertTrue(due(60, digest="other"))
+        self.assertFalse(due(60, phases=moving))
+        self.assertTrue(due(3700, phases=moving))
+        self.assertFalse(due(3700))
+        self.assertFalse(due(60, source="other"))
+        self.assertTrue(due(3700, source="other"))
+        self.assertTrue(due(90000))
+
+    def test_load_ignores_merges_into_other_branches_and_uses_the_first_plan_commit(self):
+        prs = [dict(pr(1, "B1"), baseRefName="main"), dict(pr(2, "B2"), baseRefName="feat/x"),
+               dict(pr(3, "B2b", start="2025-01-01T00:00:00Z"), baseRefName="main")]
+        with mock.patch.object(rp, "gh", side_effect=[PLAN, "2026-01-02T00:00:00Z\n2025-12-01T00:00:00Z\n", "main\n"]), \
+                mock.patch.object(rp, "ghj", return_value=prs):
+            m = rp.load({"plan": "p"}, "o/r")
+        self.assertEqual([s["state"] for s in phase(m, "B")["slices"]], ["done", "todo", "todo"])
+
+    def test_one_broken_config_does_not_stop_the_others(self):
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            for name, text in (("a", "{oops"), ("b", "[]"), ("c", '{"plan": "p"}')):
+                (home / name / ".claude").mkdir(parents=True)
+                (home / name / ".claude/roadmap.json").write_text(text)
+            with mock.patch.object(rp.Path, "home", return_value=home), \
+                    mock.patch.object(rp, "LOCK", home / ".claude/lock"), \
+                    mock.patch.object(rp, "repo_of", return_value="o/r"), \
+                    mock.patch.object(rp, "publish", return_value="up to date") as publish, \
+                    contextlib.redirect_stderr(io.StringIO()) as err:
+                self.assertEqual(rp.main(["publish", "--all"]), 1)
+        self.assertEqual(publish.call_count, 1)
+        self.assertIn("not valid JSON", err.getvalue())
 
     def test_project_failure_still_publishes_chart_and_retries(self):
         with mock.patch.object(rp, "load", return_value=model(pr(1, "B1"))), \

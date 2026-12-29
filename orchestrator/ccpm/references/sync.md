@@ -57,7 +57,8 @@ python3 references/scripts/roadmap-publish.py publish    # first publish
 python3 references/scripts/roadmap-publish.py install    # macOS: refresh every 5 minutes (once per machine)
 ```
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
-(`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice.** The plan format is
+(`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
+PR that names a slice counts as that slice. The plan format is
 in the script's docstring. Add `"skip": ["A"]` to `.claude/roadmap.json` for phases without PRs.
 
 Each publish updates one Project item per phase and a generated `roadmap` branch holding the chart and
@@ -66,7 +67,7 @@ a slice table. `main` gets no bot commits. Never edit or delete that branch. Sho
 ```html
 <a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
 ```
-Refreshes stop while the machine is asleep or offline and catch up afterwards. Log:
+The timer covers repos directly under the home folder (`~/<repo>`). Refreshes stop while the machine is asleep or offline and catch up afterwards. Log:
 `~/.claude/vstack-roadmap.log`. `roadmap-publish.py uninstall` removes the timer.
 
 Every rendering path degrades cleanly — no scope, no project, or no dated epics each print a one-line

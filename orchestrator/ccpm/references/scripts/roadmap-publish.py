@@ -19,6 +19,7 @@ A PR belongs to a slice when its title says "slice 4.2" (numbers) or "B3" (lette
 `publish --all` covers every ~/*/.claude/roadmap.json with a "plan". The images live on their own
 branch, so main gets no bot commits and no deploys; the README embeds them (docs: sync.md).
 """
+import fcntl
 import hashlib
 import json
 import os
@@ -34,6 +35,7 @@ BRANCH = "roadmap"
 LABEL = "com.vstack.roadmap-publish"
 AGENT = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
 LOG = Path.home() / ".claude" / "vstack-roadmap.log"
+LOCK = Path.home() / ".claude" / "vstack-roadmap.lock"
 EVERY = 300
 HOUR, DAY = 3600, 86400
 STEPS = [HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY, 28 * DAY,
@@ -142,10 +144,14 @@ def load(cfg, repo):
               "repos/%s/contents/%s" % (repo, cfg["plan"]))
     title, phases = parse_plan(plan, cfg.get("skip", []))
     # PRs older than the plan cannot be its slices, whatever their titles say.
-    commits = ghj("api", "repos/%s/commits?per_page=100&path=%s" % (repo, cfg["plan"]))
-    since = when(commits[-1]["commit"]["committer"]["date"]) if commits else 0
-    prs = ghj("pr", "list", "-R", repo, "--state", "all", "--limit", "1000", "--json",
-              "number,title,state,createdAt,mergedAt,url")
+    dates = gh("api", "--paginate", "repos/%s/commits?per_page=100&path=%s" % (repo, cfg["plan"]),
+               "-q", ".[].commit.committer.date").split()
+    since = when(dates[-1]) if dates else 0
+    main_branch = gh("api", "repos/" + repo, "-q", ".default_branch").strip()
+    prs = ghj("pr", "list", "-R", repo, "--state", "all", "--limit", "5000", "--json",
+              "number,title,state,createdAt,mergedAt,url,baseRefName")
+    # Merged into some other branch is not merged yet.
+    prs = [r for r in prs if r["state"] != "MERGED" or r["baseRefName"] == main_branch]
     return {"title": title, "phases": attach(phases, prs, since)}
 
 
@@ -346,20 +352,21 @@ def published(repo):
         raise
 
 
-def due(state, digest, phases, now):
+def due(state, digest, source, phases, now):
     age = now - state.get("generated", 0)
     if state.get("digest") != digest or age >= DAY:
         return True
-    # Open bars grow with time, so redraw them hourly even when no PR changed.
-    return any(p["open"] for p in phases) and age >= HOUR
+    # Open bars grow with time, so redraw them hourly even when no PR changed. New drawing code also
+    # waits an hour, so two machines on different versions do not overwrite each other all day.
+    return age >= HOUR and (state.get("source") != source or any(p["open"] for p in phases))
 
 
 def publish(cfg, repo, now):
     model = load(cfg, repo)
-    source = Path(__file__).read_bytes()  # a change to the drawing code also republishes
-    digest = hashlib.sha256(json.dumps(model, sort_keys=True).encode() + source).hexdigest()
+    source = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
+    digest = hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()
     head, state = published(repo)
-    if not due(state, digest, model["phases"], now):
+    if not due(state, digest, source, model["phases"], now):
         return "up to date"
     failed = None
     if cfg.get("project_id"):
@@ -372,7 +379,7 @@ def publish(cfg, repo, now):
     # Keeps Vercel from building this branch.
     files["vercel.json"] = json.dumps({"git": {"deploymentEnabled": False}}) + "\n"
     # Without the digest, the next run tries the Project again.
-    files["state.json"] = json.dumps({"digest": None if failed else digest, "generated": now}) + "\n"
+    files["state.json"] = json.dumps({"digest": None if failed else digest, "source": source, "generated": now}) + "\n"
     if not (failed and state.get("digest", 0) is None and now - state.get("generated", 0) < HOUR):
         push_files(repo, files, head)
     if failed:
@@ -383,11 +390,15 @@ def publish(cfg, repo, now):
 # --- commands ----------------------------------------------------------------------------------
 
 def config(root):
-    try:
-        cfg = json.loads((Path(root) / ".claude/roadmap.json").read_text())
-    except (OSError, ValueError):
+    """The repo's config, or None when it has no plan. Raises when the file is broken."""
+    path = Path(root) / ".claude/roadmap.json"
+    if not path.exists():
         return None
-    return cfg if cfg.get("plan") else None
+    try:
+        cfg = json.loads(path.read_text())
+    except ValueError as e:
+        raise Fail("%s is not valid JSON: %s" % (path, e))
+    return cfg if isinstance(cfg, dict) and cfg.get("plan") else None
 
 
 def repo_of(root):
@@ -437,14 +448,20 @@ def main(argv):
     every = "--all" in argv
     roots = [p.parent.parent for p in sorted(Path.home().glob("*/.claude/roadmap.json"))] if every else [here()]
     code = 0
-    for root in roots:
-        cfg = config(root)
-        if not cfg:
-            if not every:
-                print("no \"plan\" in %s/.claude/roadmap.json" % root, file=sys.stderr)
-                code = 1
-            continue
+    if cmd == "publish":  # one publisher at a time, or two could create the same Project item
+        LOCK.parent.mkdir(exist_ok=True)
+        lock = open(LOCK, "w")  # held until exit
         try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if every else 0))
+        except BlockingIOError:
+            return 0  # the timer runs again in a few minutes
+    for root in roots:
+        try:
+            cfg = config(root)
+            if not cfg:
+                if not every:
+                    raise Fail("no \"plan\" in %s/.claude/roadmap.json" % root)
+                continue
             repo = repo_of(root)
             if cmd == "show":
                 print(show(load(cfg, repo), now))
