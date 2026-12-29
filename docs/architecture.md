@@ -206,7 +206,8 @@ agent). The whole fleet shares one subscription's rolling 5h/7d windows. The orc
 monitors consumption and **paces the fleet**: shrinks parallel agent count as a window fills,
 defers low-priority tasks, schedules heavy phases (multi-round T2 reviews) away from interactive
 hours, and queues rather than drops. It never "solves" a limit by falling back to the
-separately-billed API.
+separately-billed API. If the 5-hour limit is hit anyway, `skills/bin/usage-wakeup.py` wakes each
+stopped background session after the reset, so work continues without the operator.
 
 ## Skills — the arsenal
 
@@ -368,7 +369,8 @@ cleaned copy of it and starts from a single commit.
 ## Limits to know
 
 - **Everything is session-bound.** The orchestrator and its fleet live in Claude Code sessions;
-  nothing is a daemon. The pacer exists because of this.
+  nothing is a daemon. The pacer exists because of this. The usage wake-up is session-bound too: it
+  cannot revive a session that was stopped or lost in a restart.
 - **One subscription feeds everything** — orchestrator, workers, reviewers, meta-agents. T2
   multi-round reviews are the most expensive moments; the pacer schedules them deliberately.
 - **The separately-billed Anthropic API is forbidden.** If the subscription window is exhausted,

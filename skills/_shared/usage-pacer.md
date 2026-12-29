@@ -10,7 +10,7 @@ Operating law: `~/.claude/CLAUDE.md` § Vstack law + `~/vstack/docs/architecture
 ## Why it exists
 
 One Claude **subscription** feeds the whole fleet — orchestrator, workers, reviewers, and the
-meta-agents — sharing the subscription's rolling **5-hour and 7-day** windows. Nothing here is a
+meta-agents — sharing the subscription's rolling **5-hour and 7-day** windows. The pacer is not a
 background daemon: watches/loops are session-bound. So the orchestrator must pace deliberately
 instead of discovering a limit mid-wave. The most expensive moments are **T2 multi-round adversarial
 reviews** (≥2 heavy-tier rounds on two models) — those are what the pacer schedules with the most
@@ -19,9 +19,10 @@ care.
 ## What it watches
 
 - Consumption against the rolling 5h / 7d subscription windows.
-- **Telemetry source:** the local session transcripts — a ccusage-style reader over the session
-  JSONLs (token counts per turn/agent). This is subscription-usage data only; there is no
-  API-billing meter because Vstack never touches the separately-billed API.
+- **Telemetry source:** `python3 ~/skills/bin/usage-wakeup.py status` prints the percentage used and
+  the reset time of both windows, as Claude Code itself reports them. If it says "no current
+  reading", no session has refreshed it in this window yet. There is no API-billing meter because
+  Vstack never touches the separately-billed API.
 
 ## Levers (in order of preference)
 
@@ -51,3 +52,27 @@ reaching for the API.
 - **Before scheduling T2 review rounds** — the costliest phase; place it where the window allows.
 - **When reporting** (`standup` / `/sync`) — surface what's queued, deferred, or scheduled-off-hours
   so the operator sees the pacing, not just the backlog.
+
+## When the limit is hit anyway: the wake-up
+
+`skills/bin/usage-wakeup.py` carries background sessions across the limit without the operator.
+It is wired by hooks, so it does not depend on an agent remembering to do it:
+
+1. **Watch.** A statusline tap records usage and reset times on every refresh, from any session.
+2. **Approach (85% of the 5-hour window).** Each session is told once per window, after its next
+   tool call or prompt: make the work safe to interrupt, start no new wave.
+3. **Hit.** The limit ends the turn. A hook process sleeps until the reset plus 90 to 150 seconds,
+   which costs no tokens, then wakes **the same session** with an instruction to continue.
+
+An agent that sees the warning does not schedule its own wake-up as well; that would resume twice.
+
+What it does not do:
+
+- **Terminal sessions** are left to Claude Code's own `autoContinueAtUsageLimit` (on by default).
+- **A reset more than 24 hours away** (usually a weekly limit) is not waited for. Raise
+  `VSTACK_USAGE_MAX_WAIT_HOURS` and re-run `install` to change that.
+- **A session that is no longer running at the reset** (stopped, or the Mac restarted) is not
+  woken. If the Mac is asleep at the reset, the session continues once the Mac wakes.
+- It wakes a session at most three times for one reset time, and never if someone has already
+  resumed it.
+- It grants nothing: permissions, merge rules and questions to the operator stay as they were.
