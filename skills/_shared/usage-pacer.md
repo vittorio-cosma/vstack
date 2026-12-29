@@ -75,6 +75,9 @@ What it does not do:
 - **A reset more than 24 hours away** (usually a weekly limit) is not waited for. To
   change that, set `VSTACK_USAGE_MAX_WAIT_HOURS` under `env` in `~/.claude/settings.json`, then
   re-run `install`.
+- **A session restarted without its hook** (for example by an auto-update) continues only once
+  Claude Code retires it. If it is pinned, or stays alive for 24 hours past the reset, it is not
+  woken.
 - **A session you stopped or removed** stays that way, and nothing is woken after a Mac restart.
   If the Mac is asleep at the reset, the session continues once the Mac wakes.
 - It wakes a session at most three times for one reset time, and never if someone has already

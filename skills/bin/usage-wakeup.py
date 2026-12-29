@@ -270,7 +270,7 @@ def revive(wake):
             return 0
         try:
             listed = json.loads(claude("agents", "--json", "--all").stdout)
-        except (ValueError, subprocess.TimeoutExpired):
+        except (ValueError, OSError, subprocess.TimeoutExpired):
             listed = None  # e.g. mid-update; look again later
         if listed is not None:
             job = next((j for j in listed if j.get("sessionId") == wake["session"]), None)
