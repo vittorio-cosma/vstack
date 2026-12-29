@@ -418,7 +418,7 @@ def main(argv):
         with open(LOCK, "w") as lock:  # two sessions at once could create the same Project item twice
             fcntl.flock(lock, fcntl.LOCK_EX)
             print(clock(now), repo, publish(cfg, repo, now))
-    except (Fail, KeyError, OSError) as e:
+    except Exception as e:  # runs from a hook, so one log line beats a traceback
         print(clock(now), root.name, "FAILED: %s" % e, file=sys.stderr)
         return 1
     return 0

@@ -66,16 +66,43 @@ a slice table. `main` gets no bot commits. Never edit or delete that branch. Sho
 ```html
 <a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
 ```
-Two hooks in `~/.claude/settings.json` keep it current, once per machine. They do nothing in repos
-without a plan, and never block the PR command:
+Two hooks in `~/.claude/settings.json` keep it current, once per machine. In repos without a plan they
+only log a line, and they never block the PR command. The `grep` is needed because `if` also matches any
+command it cannot fully parse, such as one containing `$(...)`:
 ```json
-"PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "if": "Bash(gh pr create *)", "timeout": 120,
-  "command": "python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true"}]}],
-"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "if": "Bash(gh pr merge *)", "timeout": 120,
-  "command": "(same command)"}]}]
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create *)",
+            "command": "grep -q 'gh pr create' || exit 0; python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr merge *)",
+            "command": "grep -q 'gh pr merge' || exit 0; python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
 ```
 The refresh runs before the merge, so the PR being merged shows as in review until the next refresh.
-PRs opened or merged on github.com do not trigger one; run `publish` by hand if that matters.
+PRs opened or merged on github.com, or from another repo with `-R`, do not trigger one; run `publish` by hand if that matters.
 
 Every rendering path degrades cleanly — no scope, no project, or no dated epics each print a one-line
 hint instead of an error.
