@@ -66,7 +66,7 @@ If neither condition is met → **HALT** with the message above. Do not attempt 
 
 ## Phase 3 — Execute
 
-**Phased plan** (has `## Phase` sections): before the first slice, follow "After approval" in **`~/skills/_shared/phased-plan.md`**. Skip only the steps already done: phases on the default branch, `plan` set in the main checkout's `.claude/roadmap.json`. Then run Phase 3 once per slice, in order: give `implement-agent` that slice only, and its own branch and PR title from `### PR strategy`.
+**Phased plan** (has `## Phase` sections): before the first slice, follow "After approval" in **`~/skills/_shared/phased-plan.md`**. Skip only the steps already done: phases on the default branch, `plan` set in the main checkout's `.claude/roadmap.json`. Then run Phase 3 once per slice, in order: give `implement-agent` that slice only, and its own branch and PR title from `### PR strategy`. Open and land each slice's PR (**`/push`**, then **`/merge`**) before starting the next; if it may not be merged yet, start the next worktree from that slice's branch instead of the default branch.
 
 Delegate to **`implement-agent`** (`~/skills/agents/implement-agent.md`) per **`~/skills/_shared/subagent-delegation.md`**.
 
