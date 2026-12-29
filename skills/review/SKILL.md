@@ -7,7 +7,7 @@ argument-hint: "[PR number | branch | empty for the current diff]"
 # Review
 
 1. **Get the right diff.** `gh pr diff <n>`, or `git diff $(git merge-base origin/<base> HEAD)`.
-   State the target, base and file count. If it mixes unrelated work, say so first.
+   State target, base and file count. If it mixes unrelated work, say so first.
 2. **Use a different model than the author's.** The commit trailer names the author. Launch a
    subagent with an explicit `model`, give it the diff and the intent, not your opinion. Reviewers
    do not edit. `vstack tier` tells you how many reviews the change needs.
@@ -21,8 +21,8 @@ argument-hint: "[PR number | branch | empty for the current diff]"
 4. **Verify each finding** against the code before reporting it. Drop what you cannot support.
    Report severity (blocker, should fix, nice to have), `file:line`, what goes wrong and the fix.
    If nothing is wrong, say that; do not invent findings.
-5. **Record it** when it is for a PR: `vstack review <pr> --by <reviewer's model id> --verdict
-   pass|fail --notes "<findings>"`. An open blocker is a fail.
+5. **Record it** when it is for a PR: `vstack review <pr> --by <reviewer's model id> --sha <commit
+   reviewed> --verdict pass|fail --notes "<findings>"`. An open blocker is a fail.
 6. **Fix** blockers if this session owns the branch, then have the fix reviewed again. On someone
    else's PR, only report.
 
