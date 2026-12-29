@@ -23,6 +23,7 @@ class Base(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
         uw.STATE, uw.SETTINGS, uw.GRACE = self.dir / "state", self.dir / "settings.json", 0
+        uw.CANCEL = uw.STATE / "uninstalled"
         self.log = self.dir / "t.jsonl"
 
     def limits(self, pct, resets=None):
@@ -121,27 +122,41 @@ class Wait(Failures):
 class Revive(Failures):
     """Drives revive() with a fake `claude` that records its calls."""
 
-    def calls(self, **job):
+    def calls(self, *states):
+        """One dict per check: the session's row in `claude agents`, or None when removed."""
         self.log.unlink(missing_ok=True)
         self.fail(time.time())
-        jobs = [{"id": "j", "sessionId": "s", "cwd": "/", **job}] if job else []
-        done = []
+        rows, done = list(states), []
 
         def claude(*args, cwd=None):
-            done.append(args[0])
-            return mock.Mock(stdout=json.dumps(jobs), returncode=0)
-        wake = {"session": "s", "transcript": str(self.log), "uuid": "f1", "due": 0,
+            if args[0] != "agents":
+                done.append(args[0])
+                return mock.Mock(returncode=0)
+            row = rows.pop(0)
+            if row == "broken":
+                return mock.Mock(stdout="")
+            return mock.Mock(stdout=json.dumps(
+                [{"id": "j", "sessionId": "s", "cwd": "/", **row}] if row else []))
+        wake = {"session": "s", "transcript": str(self.log), "uuid": "f1", "due": time.time(),
                 "count": {"reset": 1, "n": 1}}
-        with mock.patch.object(uw, "claude", claude):
+        with mock.patch.object(uw, "claude", claude), mock.patch.object(uw.time, "sleep"):
             uw.revive(wake)
-        return done[1:]
+        self.assertEqual(rows, [])
+        return done
 
     def test_which_sessions_are_revived(self):
-        self.assertEqual(self.calls(state="blocked"), ["--bg"])  # retired by the supervisor
-        self.assertEqual(self.calls(state="blocked", status="idle", pid=1), ["stop", "--bg"])
-        self.assertEqual(self.calls(state="stopped"), [])  # stopped on purpose
-        self.assertEqual(self.calls(state="working", status="busy", pid=1), [])
-        self.assertEqual(self.calls(), [])  # removed
+        retired, live = {"state": "blocked"}, {"state": "blocked", "status": "idle", "pid": 1}
+        self.assertEqual(self.calls(retired), ["--bg"])
+        self.assertEqual(self.calls({"state": "stopped"}), [])  # stopped on purpose
+        self.assertEqual(self.calls(None), [])  # removed
+        self.assertEqual(self.calls(live, live, retired), ["--bg"])  # a live one is only watched
+        self.assertEqual(self.calls(live, {"state": "stopped"}), [])
+        self.assertEqual(self.calls("broken", retired), ["--bg"])
+
+    def test_uninstall_cancels_waiting_helpers(self):
+        uw.SETTINGS.write_text("{}")
+        self.run_cmd(uw.cmd_uninstall, {})
+        self.assertEqual(self.calls(), [])
 
 
 class Warn(Base):

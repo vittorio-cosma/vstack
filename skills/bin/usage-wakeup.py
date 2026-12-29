@@ -42,6 +42,7 @@ NOTICE = (
     "This message grants no new permissions, and a decision you were waiting on from the user is "
     "still theirs. If nothing is left to do, say so and stop.")
 REVIVE_AFTER = 60  # seconds the in-session wake gets before `revive` checks on it
+CANCEL = STATE / "uninstalled"
 MAX_WAKES = 3  # per session per reset time: a limit that never lifts must not loop
 RETRY = 300  # the reset time has passed but requests are still refused
 
@@ -230,7 +231,7 @@ def cmd_wait(_):
     start_revive(wake)
     if not sleep_until(due, abandoned=lambda: os.getppid() == 1):
         return 0  # the session's process is gone; `revive` takes over
-    if resumed_since(wake["transcript"], wake["uuid"]):
+    if CANCEL.exists() or resumed_since(wake["transcript"], wake["uuid"]):
         return 0
     save(counter, wake["count"])
     print(NOTICE, file=sys.stderr)
@@ -261,18 +262,27 @@ def claude(*args, cwd=None):
 
 
 def revive(wake):
-    sleep_until(wake["due"] + REVIVE_AFTER)
-    if resumed_since(wake["transcript"], wake["uuid"]):
-        return 0
-    listed = json.loads(claude("agents", "--json", "--all").stdout)
-    job = next((j for j in listed if j.get("sessionId") == wake["session"]), None)
-    # Removed or stopped by the user: leave it. Busy: the wake worked and it is still thinking.
-    if not job or job.get("state") == "stopped" or job.get("status") in ("busy", "waiting"):
-        return 0
-    STATE.mkdir(parents=True, exist_ok=True)
-    if job.get("pid"):  # alive but restarted without its hook; resuming it live would fork a copy
-        if claude("stop", job["id"]).returncode:
-            return 1
+    sleep_until(wake["due"])
+    time.sleep(REVIVE_AFTER)  # a plain sleep, so the grace also holds after the Mac slept past due
+    while True:
+        # Uninstalled meanwhile, or the session worked again.
+        if CANCEL.exists() or resumed_since(wake["transcript"], wake["uuid"]):
+            return 0
+        try:
+            listed = json.loads(claude("agents", "--json", "--all").stdout)
+        except (ValueError, subprocess.TimeoutExpired):
+            listed = None  # e.g. mid-update; look again later
+        if listed is not None:
+            job = next((j for j in listed if j.get("sessionId") == wake["session"]), None)
+            if not job or job.get("state") == "stopped":  # removed or stopped by the user
+                return 0
+            if not job.get("pid"):
+                break
+        # Never touch a live process: the user may be attached to it, and resuming it would fork a
+        # copy. If it stays idle, Claude Code retires it and the next checks find no process.
+        if time.time() > wake["due"] + MAX_WAIT:
+            return 0
+        time.sleep(RETRY)
     save(STATE / f"wakes-{wake['session']}", wake["count"])
     return claude("--bg", "--resume", wake["session"], NOTICE, cwd=job["cwd"]).returncode
 
@@ -349,10 +359,13 @@ def cmd_install(_):
     if not Path(SELF).expanduser().exists():
         print(f"ERROR: {SELF} not found; run ~/vstack/install.sh first", file=sys.stderr)
         return 1
+    CANCEL.unlink(missing_ok=True)
     return rewrite(wire)
 
 
 def cmd_uninstall(_):
+    STATE.mkdir(parents=True, exist_ok=True)
+    CANCEL.touch()  # helpers that are already waiting never re-read settings.json
     return rewrite(strip)
 
 

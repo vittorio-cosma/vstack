@@ -64,7 +64,8 @@ It is wired by hooks, so it does not depend on an agent remembering to do it:
 3. **Hit.** The limit ends the turn. A hook process sleeps until the reset plus 90 to 150 seconds,
    which costs no tokens, then wakes **the same session** with an instruction to continue. Claude
    Code retires idle background processes after about an hour, so a detached helper waits as well
-   and restarts the session (same ID, same saved options) if its process is gone by then.
+   and restarts the session (same ID, same saved options) once its process is gone. The helper
+   never touches a live process, since you may be attached to it.
 
 An agent that sees the warning does not schedule its own wake-up as well; that would resume twice.
 
