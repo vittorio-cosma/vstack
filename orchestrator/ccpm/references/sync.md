@@ -54,7 +54,6 @@ passes through it, so the Project stays empty. For such a repo, name the plan on
 ```bash
 ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
-python3 references/scripts/roadmap-publish.py install    # macOS: refresh every 5 minutes (once per machine)
 ```
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
@@ -67,8 +66,43 @@ a slice table. `main` gets no bot commits. Never edit or delete that branch. Sho
 ```html
 <a href="https://github.com/OWNER/REPO/tree/roadmap"><picture><source media="(prefers-color-scheme: dark)" srcset="https://github.com/OWNER/REPO/raw/roadmap/gantt-dark.svg"><img alt="Roadmap gantt" src="https://github.com/OWNER/REPO/raw/roadmap/gantt-light.svg"></picture></a>
 ```
-The timer covers repos directly under the home folder (`~/<repo>`). Refreshes stop while the machine is asleep or offline and catch up afterwards. Log:
-`~/.claude/vstack-roadmap.log`. `roadmap-publish.py uninstall` removes the timer.
+Two hooks in `~/.claude/settings.json` keep it current, once per machine. In repos without a plan they
+only log a line, and they never block the PR command. The `grep` is needed because `if` also matches any
+command it cannot fully parse, such as one containing `$(...)`:
+```json
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr create *)",
+            "command": "grep -q 'gh pr create' || exit 0; python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(gh pr merge *)",
+            "command": "grep -q 'gh pr merge' || exit 0; python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish >> ~/.claude/vstack-roadmap.log 2>&1 || true",
+            "timeout": 120
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+The refresh runs before the merge, so the PR being merged shows as in review until the next refresh.
+PRs opened or merged on github.com, or from another repo with `-R`, do not trigger one; run `publish` by hand if that matters.
 
 Every rendering path degrades cleanly — no scope, no project, or no dated epics each print a one-line
 hint instead of an error.

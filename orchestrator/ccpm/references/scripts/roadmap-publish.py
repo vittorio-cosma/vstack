@@ -5,8 +5,8 @@ Nobody types dates. Phases and slices come from the plan on the default branch; 
 times come from the pull requests whose titles name a slice. Subcommands:
 
   show                  print the gantt for the repo in the current directory (used by /sync)
-  publish [--all]       refresh the repo's `roadmap` branch and its GitHub Project, if changed
-  install | uninstall   add/remove a macOS LaunchAgent that runs `publish --all` every 5 minutes
+  publish               refresh the repo's `roadmap` branch and its GitHub Project; two Claude Code
+                        hooks run it when a PR is opened and before one is merged (docs: sync.md)
 
 A repo opts in with a "plan" key in its .claude/roadmap.json (see roadmap-init.sh):
 
@@ -16,14 +16,12 @@ Plan format:   ## <any number>. Phase 4: name (note)        or  ## Phases 6 to 8
                - 4.2 (T2). What the slice is.               or  - B3 (T1). ...
 A PR belongs to a slice when its title says "slice 4.2" (numbers) or "B3" (letter + number).
 
-`publish --all` covers every ~/*/.claude/roadmap.json with a "plan". The images live on their own
-branch, so main gets no bot commits and no deploys; the README embeds them (docs: sync.md).
+The images live on their own branch, so main gets no bot commits and no deploys; the README embeds them.
 """
 import fcntl
 import hashlib
 import json
 import os
-import plistlib
 import re
 import subprocess
 import sys
@@ -32,11 +30,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 BRANCH = "roadmap"
-LABEL = "com.vstack.roadmap-publish"
-AGENT = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
-LOG = Path.home() / ".claude" / "vstack-roadmap.log"
 LOCK = Path.home() / ".claude" / "vstack-roadmap.lock"
-EVERY = 300
 HOUR, DAY = 3600, 86400
 STEPS = [HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 2 * DAY, 7 * DAY, 14 * DAY, 28 * DAY,
          56 * DAY, 91 * DAY, 182 * DAY, 364 * DAY]
@@ -352,21 +346,12 @@ def published(repo):
         raise
 
 
-def due(state, digest, source, phases, now):
-    age = now - state.get("generated", 0)
-    if state.get("digest") != digest or age >= DAY:
-        return True
-    # Open bars grow with time, so redraw them hourly even when no PR changed. New drawing code also
-    # waits an hour, so two machines on different versions do not overwrite each other all day.
-    return age >= HOUR and (state.get("source") != source or any(p["open"] for p in phases))
-
-
 def publish(cfg, repo, now):
     model = load(cfg, repo)
     source = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
     digest = hashlib.sha256(json.dumps(model, sort_keys=True).encode()).hexdigest()
     head, state = published(repo)
-    if not due(state, digest, source, model["phases"], now):
+    if (state.get("digest"), state.get("source")) == (digest, source) and now - state["generated"] < HOUR:
         return "up to date"
     failed = None
     if cfg.get("project_id"):
@@ -380,8 +365,7 @@ def publish(cfg, repo, now):
     files["vercel.json"] = json.dumps({"git": {"deploymentEnabled": False}}) + "\n"
     # Without the digest, the next run tries the Project again.
     files["state.json"] = json.dumps({"digest": None if failed else digest, "source": source, "generated": now}) + "\n"
-    if not (failed and state.get("digest", 0) is None and now - state.get("generated", 0) < HOUR):
-        push_files(repo, files, head)
+    push_files(repo, files, head)
     if failed:
         raise Fail(failed)
     return "published, " + summary(model["phases"])
@@ -416,63 +400,28 @@ def here():
     return Path(r.stdout.strip()).parent if r.returncode == 0 else Path.cwd()
 
 
-def install():
-    path = Path.home() / "vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py"
-    AGENT.parent.mkdir(parents=True, exist_ok=True)
-    AGENT.write_bytes(plistlib.dumps({
-        "Label": LABEL, "ProgramArguments": ["/usr/bin/env", "python3", str(path), "publish", "--all"],
-        "StartInterval": EVERY, "RunAtLoad": True, "ProcessType": "Background",
-        "StandardOutPath": str(LOG), "StandardErrorPath": str(LOG),
-        "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"}}))
-    domain = "gui/%d" % os.getuid()
-    subprocess.run(["launchctl", "bootout", domain + "/" + LABEL], capture_output=True)
-    subprocess.run(["launchctl", "bootstrap", domain, str(AGENT)], check=True)
-    print("installed: every %d minutes, log in %s" % (EVERY // 60, LOG))
-
-
-def uninstall():
-    subprocess.run(["launchctl", "bootout", "gui/%d/%s" % (os.getuid(), LABEL)], capture_output=True)
-    if AGENT.exists():
-        AGENT.unlink()
-    print("uninstalled")
-
-
 def main(argv):
     cmd, now = (argv or ["help"])[0], datetime.now(timezone.utc).timestamp()
-    if cmd in ("install", "uninstall"):
-        {"install": install, "uninstall": uninstall}[cmd]()
-        return 0
     if cmd not in ("show", "publish"):
         print(__doc__)
         return 2
-    every = "--all" in argv
-    roots = [p.parent.parent for p in sorted(Path.home().glob("*/.claude/roadmap.json"))] if every else [here()]
-    code = 0
-    if cmd == "publish":  # one publisher at a time, or two could create the same Project item
+    root = here()
+    try:
+        cfg = config(root)
+        if not cfg:
+            raise Fail("no \"plan\" in %s/.claude/roadmap.json" % root)
+        repo = repo_of(root)
+        if cmd == "show":
+            print(show(load(cfg, repo), now))
+            return 0
         LOCK.parent.mkdir(exist_ok=True)
-        lock = open(LOCK, "w")  # held until exit
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if every else 0))
-        except BlockingIOError:
-            return 0  # the timer runs again in a few minutes
-    for root in roots:
-        try:
-            cfg = config(root)
-            if not cfg:
-                if not every:
-                    raise Fail("no \"plan\" in %s/.claude/roadmap.json" % root)
-                continue
-            repo = repo_of(root)
-            if cmd == "show":
-                print(show(load(cfg, repo), now))
-                continue
-            result = publish(cfg, repo, now)
-            if not every or result != "up to date":
-                print(clock(now), repo, result, flush=True)
-        except Exception as e:  # one broken repo must not stop the others
-            print(clock(now), root.name, "FAILED:", e, file=sys.stderr, flush=True)
-            code = 1
-    return code
+        with open(LOCK, "w") as lock:  # two sessions at once could create the same Project item twice
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            print(clock(now), repo, publish(cfg, repo, now))
+    except Exception as e:  # runs from a hook, so one log line beats a traceback
+        print(clock(now), root.name, "FAILED: %s" % e, file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
