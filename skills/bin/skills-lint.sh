@@ -48,7 +48,7 @@ fi
 if [ -z "$ALLOWED" ]; then
   # Last resort only (models.md absent or unparseable — already a HARD fail above
   # unless the file is genuinely missing).
-  ALLOWED=$'claude-opus-5-6\nclaude-sonnet-5-6\nclaude-haiku-4-5-20251001\nclaude-fable-5'
+  ALLOWED=$'claude-opus-5-6\nclaude-sonnet-5-6\nclaude-haiku-4-5-20251001\nclaude-opus-5-5'
 fi
 badpin=0
 while IFS= read -r hit; do

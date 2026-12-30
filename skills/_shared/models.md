@@ -21,7 +21,7 @@ highest model; NEVER the separately-billed Anthropic API.
 | **heavy** | `claude-opus-5-6` | `opus` | adversarial QA validation, post-validate triage, plan drafting (Phase 1) |
 | **mid** | `claude-sonnet-5-6` | `sonnet` | implementation + its orchestration, reviews of heavy-produced work, docs, summaries, read-only reporting |
 | **cheap** | `claude-haiku-4-5-20251001` | — (see caveat) | mechanical / high-volume / distillation tasks |
-| **alt-voice** | `claude-fable-5` | `fable` | T2 adversarial rounds only (independent heavy voice); never routine T0/T1 reviews — latency |
+| **alt-voice** | `claude-opus-5-5` | — (agent `second-voice-reviewer`) | T2 adversarial rounds only (independent heavy voice); never routine T0/T1 reviews |
 
 **Launch aliases** are what the Agent tool's `model` parameter accepts — it takes aliases only,
 never full IDs. On the Anthropic API / subscription (Claude Code ≥ 2.1.354) they resolve to
@@ -29,7 +29,10 @@ Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.2. **Cheap-tier caveat:** alias `hai
 Haiku **5.5**, not the pinned `claude-haiku-4-5-20251001` — the 4.5 pin is reachable only through
 a registered agent definition. Standing question for the model-policy agent: Haiku 5.5 lists at a
 fraction of 4.5's price ($0.10/$0.50 per MTok under 100K-token prompts) — evaluate a cheap-tier
-refresh.
+refresh. **Alt-voice caveat:** alias `opus` resolves to Opus **5.6**, so the 5.5 alt-voice is reachable
+only by dispatching `second-voice-reviewer` with no `model` parameter.
+
+**Fable is optional.** No gate requires it. See "A review slot never waits for one model" below.
 
 ## Current agent → tier assignments
 
@@ -46,12 +49,13 @@ refresh.
 | `report-agent` | mid | `claude-sonnet-5-6` | low |
 | `adversarial-validator` | heavy | `claude-opus-5-6` | high |
 | `post-validate-triage` | heavy | `claude-opus-5-6` | high |
+| `second-voice-reviewer` | alt-voice | `claude-opus-5-5` | high |
 | `documentation-steward` | mid | `claude-sonnet-5-6` | medium |
 | `model-policy-agent` | mid | `claude-sonnet-5-6` | medium |
 | `learning-agent` | mid | `claude-sonnet-5-6` | medium |
 
 Effort policy: see **"Effort policy — stage × task"** below for the full matrix and per-model
-floors. Summary: medium default; the two heavy QA agents run **high**; the two mechanical slices
+floors. Summary: medium default; the two heavy QA agents and the alt-voice reviewer run **high**; the two mechanical slices
 (`pr-agent`, `report-agent`) run **low** (Anthropic: "low for subagents or simple tasks") and
 remain cheap-tier candidates pending an eval round. `plan-runner-agent` sits on the heavy tier
 because plan quality drives every downstream token (Anthropic: start on Opus; Opus 5.6 medium
@@ -79,23 +83,32 @@ wall-clock, reserve the slow heavy voices for the money paths.
 
 | Producer model | T0 / T1 reviewer | T2 rounds (≥2 different model IDs, ≥1 cross-family) |
 |----------------|------------------|------------------------------------------------------|
-| heavy `claude-opus-5-6` | mid `claude-sonnet-5-6` | mid round + alt-voice `claude-fable-5` round |
+| heavy `claude-opus-5-6` | mid `claude-sonnet-5-6` | mid round (cross-family) + alt-voice `claude-opus-5-5` round (cross-version) |
 | legacy heavy `claude-opus-5-5` (interactive sessions pinned in user settings) | mid `claude-sonnet-5-6` | heavy `claude-opus-5-6` round (cross-version) + mid `claude-sonnet-5-6` round (cross-family) |
-| alt-voice `claude-fable-5` | mid `claude-sonnet-5-6` | mid round + heavy `claude-opus-5-6` round |
-| mid `claude-sonnet-5-6` | heavy `claude-opus-5-6` | heavy `claude-opus-5-6` round + alt-voice `claude-fable-5` round |
+| `claude-fable-5` / Fable 5.x (interactive sessions) | mid `claude-sonnet-5-6` | mid round + heavy `claude-opus-5-6` round |
+| mid `claude-sonnet-5-6` | heavy `claude-opus-5-6` | heavy `claude-opus-5-6` round + alt-voice `claude-opus-5-5` round (both cross-family) |
 
 Rules:
 
 - **The default cross-model reviewer for T0/T1 is the mid tier** (`claude-sonnet-5-6`), whatever
   non-mid model produced the code. Evidence: every Vstack cross-model review that caught a real
   blocker ran on Sonnet; Fable on a trivial diff buys latency, not findings.
-- **`claude-fable-5` fills a review slot only in T2 adversarial rounds**, where it satisfies the
-  T2 heavy-tier floor when the producer was Opus 5.6 (in the mid-producer row it is a second
-  voice — the floor there is already met by the Opus round). Never assign it to a T0/T1 review.
-  For an **Opus 5.5 producer it is not required**: Opus 5.6 is the better second voice — a
-  stronger reviewer than the 5.5 it audits, ~2.5× cheaper per token than Fable, and far faster.
-- Every T2 row above keeps at least one heavy-class round — heavy-class = `claude-opus-5-6` or
-  `claude-fable-5`, per the floor definition in
+- **The alt-voice (`claude-opus-5-5`, agent `second-voice-reviewer`) fills a review slot only in T2
+  adversarial rounds**, where it satisfies the heavy-tier floor when the producer was Opus 5.6.
+  Never assign it to a T0/T1 review.
+- **A review slot never waits for one model.** If the model named in the table is unavailable (usage
+  limit, outage, not on the plan), fill the slot now with any other model that keeps the rules: mid
+  tier or above (never the cheap tier), not the producer's exact ID, the two T2 rounds on different IDs, at least one round heavy-class and at
+  least one cross-family. For an Opus 5.6 producer, Fable may stand in for Opus 5.5:
+  launch `adversarial-validator` with `model: "fable"`, `effort: "high"`.
+  Record the substitution in the gate record. Defer the merge only when no valid combination is
+  available. **Fable is never required**: a plan, PR or note that says "needs a Fable review" means
+  "needs the T2 rounds in this table".
+- **If `second-voice-reviewer` is missing from a session's agent list** (the session started before it
+  was registered), run it headless from the PR's worktree, on the subscription:
+  `env -u ANTHROPIC_API_KEY claude -p --agent second-voice-reviewer --model claude-opus-5-5 --effort high "<PR, head SHA, scope>"`.
+- Every T2 row above keeps at least one heavy-class round — heavy-class = `claude-opus-5-6`,
+  `claude-opus-5-5` or Fable 5.x, per the floor definition in
   [`model-policy-agent.md`](../agents/model-policy-agent.md) — so the heavy-tier floor invariant
   holds in all producer cases.
 - No cheap-tier (`claude-haiku-4-5-20251001`) producer row — intentional: the cheap tier never
@@ -116,10 +129,8 @@ Rules:
      higher, a bias separate from correlated blind spots), so on T2 money paths **at least one
      round stays cross-family** — the residual correlation and the leniency bias are priced only
      where mistakes are expensive.
-  Reachability: launch aliases resolve to each family's *current* version only, so the practical
-  version-split pair is "older-version producer → current-version reviewer via alias"; a reviewer
-  on an older version would need a registered agent with a full-ID pin (and that ID added to the
-  tiers table first).
+  Reachability: launch aliases resolve to each family's *current* version only. A reviewer on an
+  older version needs a registered agent with a full-ID pin, which is what `second-voice-reviewer` is.
 - **Same model ID + different prompt/sub-agent does NOT satisfy the cross-model invariant.** Fresh
   context removes anchoring bias, not weight-level shared blind spots (resampled same-model error
   correlation ≈ 0.68 vs ≈ 0.47 cross-family). It may run only as an *extra* confirmation round on
@@ -209,6 +220,17 @@ Maintained by the `model-policy-agent`. One dated entry per assignment change, w
 (which PRs / findings / dates) that justified it. The operator reviews this at will — it is the
 audit trail for cost/quality moves.
 
+- **2026-12-30** — Alt-voice `claude-fable-5` → `claude-opus-5-5`; Fable is now optional everywhere.
+  Evidence: operator directive ("make it so Fable is not a blocker"); T2 PRs from Opus 5.6 sessions
+  had passed other checks but could not merge because the table required a Fable round while Fable was
+  at its usage limit. Changes: new agent `second-voice-reviewer` pinned to Opus 5.5 at high (served on
+  the subscription, checked this date); new rule that a slot never waits for one model;
+  `model-policy-agent.md` guardrail aligned with entry 2026-12-22 (g), which it still contradicted.
+  Still required: never the producer's exact ID, one heavy-class round, one cross-family T2 round.
+  Changed: Opus 5.5 now counts as heavy-class, so for an Opus 5.6 producer the floor rests on an older
+  model; watch its findings against Sonnet's in the review ledger.
+  Trade-off: for an Opus 5.6 producer the second voice is now same-family (error correlation ≈0.52
+  vs ≈0.47 cross-family), so the Sonnet round carries the cross-family check. Undo: revert this commit.
 - **2026-12-22 (g)** — Version-granular model identity + stage×task effort matrix, after operator
   pushback ("opus 5.5 is totally different than opus 5.6") and a web study. Findings: pairwise
   error correlation ≈0.68 resampling one model / ≈0.52 same-family panel / ≈0.47 cross-family
