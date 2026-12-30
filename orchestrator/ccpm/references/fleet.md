@@ -69,8 +69,8 @@ decided by you:
 
 - move that work into one of the tracks;
 - set `depends_on_epics: [<other>]` in the later epic, so it starts after the other lands;
-- `--accept <path>` for a small shared file, such as `package.json`. The track that lands second
-  resolves the conflict. Never accept a migration or money-path file.
+- `--accept <path>` for a small shared file where both sides only add lines, such as `package.json` or a
+  command registry. The track that lands second keeps both sides' additions. Never accept a migration or money-path file.
 
 Send plan changes back to the lead that owns the files, then re-run until it exits 0. Also check what paths
 cannot show: two tracks changing the same behaviour, or one using an API another is renaming. Give each
