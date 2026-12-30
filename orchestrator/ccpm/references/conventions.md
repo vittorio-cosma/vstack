@@ -50,6 +50,7 @@ name: <feature-name>
 status: backlog | in-progress | completed
 created: <ISO 8601>
 updated: <ISO 8601>
+depends_on_epics: []        # epic names that must land before this one starts
 progress: 0%                # recalculated when tasks close
 prd: .claude/prds/<name>.md
 github: https://github.com/<owner>/<repo>/issues/<N>  # set on sync
@@ -67,6 +68,7 @@ github: https://github.com/<owner>/<repo>/issues/<N>  # set on sync
 depends_on: []              # issue numbers this must wait for
 parallel: true              # can run concurrently with non-conflicting tasks
 conflicts_with: []          # issue numbers that touch the same files
+files: []                   # paths or globs this task creates or changes
 ---
 ```
 

@@ -26,7 +26,7 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 
 | Path | What it is |
 | --- | --- |
-| [`orchestrator/ccpm/`](orchestrator/ccpm/SKILL.md) | The orchestrator skill: PRD → epic → GitHub issues → parallel agents → the tiered landing pipeline, plus the roadmap/gantt and status scripts. |
+| [`orchestrator/ccpm/`](orchestrator/ccpm/SKILL.md) | The orchestrator skill: PRD → epic → GitHub issues → parallel agents → the tiered landing pipeline, with one sub-orchestrator per track when several tasks run at once, plus the roadmap/gantt and status scripts. |
 | [`skills/`](skills/INDEX.md) | The skill arsenal (`/plan`, `/implement`, `/review`, `/merge`, the design chain, the QA tail, …). |
 | `skills/_shared/` | Contracts shared by the skills. [`models.md`](skills/_shared/models.md) is the live model policy. |
 | `skills/agents/` | Subagent definitions, including the model-policy agent and the learning agent. |

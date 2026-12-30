@@ -160,6 +160,7 @@ block). You never invoke them with a slash. Model pins and effort are canonical 
 
 | Agent | Tier | Dispatched by | Role |
 |-------|-------|---------------|------|
+| `track-lead` | heavy | L0 orchestrator | Sub-orchestrator for one track when several run in parallel: plans the epic, then runs its workers and reviewers to a merge-ready PR. Contract: `ccpm/references/fleet.md`. |
 | `plan-agent` | mid | `/plan` | Phase 0–2 orchestrator: classify `SCOPE_STATE` → `plan-runner-agent` → `plan-review-agent` per reviewer. |
 | `plan-runner-agent` | heavy | `plan-agent` | Phase 1: runs the `/plan` steps to produce an approval-ready plan; returns `PLAN_READY`. |
 | `plan-review-agent` | mid | `plan-agent`, `/review` | Phase 2: runs one/more plan-review lenses sequentially; returns `REVIEW_COMPLETE`/`ESCALATION`. |

@@ -1,6 +1,6 @@
 ---
 name: ccpm
-description: "CCPM - spec-driven project management: PRD → Epic → GitHub Issues → parallel agents → shipped code. Use this skill for anything in the software delivery lifecycle: writing a PRD ('write a PRD for X', 'let's plan X', 'scope this out'), parsing a PRD into an epic, decomposing an epic into tasks, syncing to GitHub ('sync the X epic', 'push tasks to github'), starting work on an issue ('start working on issue N', 'let's work on issue N'), analyzing parallel work streams, running standups ('standup', 'run the standup'), checking status ('what's next', 'what's blocked', 'what are we working on'), closing issues, or merging an epic. Use ccpm any time the user is talking about shipping a feature, managing work, or tracking progress — even if they don't say 'ccpm' or 'PRD'. Do NOT use for: debugging code, writing tests, reviewing PRs, or raw GitHub issue/PR operations with no delivery context."
+description: "CCPM - spec-driven project management: PRD → Epic → GitHub Issues → parallel agents → shipped code. Use this skill for anything in the software delivery lifecycle: writing a PRD ('write a PRD for X', 'let's plan X', 'scope this out'), parsing a PRD into an epic, decomposing an epic into tasks, syncing to GitHub ('sync the X epic', 'push tasks to github'), starting work on an issue ('start working on issue N', 'let's work on issue N'), analyzing parallel work streams, running standups ('standup', 'run the standup'), checking status ('what's next', 'what's blocked', 'what are we working on'), closing issues, merging an epic, or running several tasks or features at once ('do these in parallel', a list of unrelated requests). Use ccpm any time the user is talking about shipping a feature, managing work, or tracking progress — even if they don't say 'ccpm' or 'PRD'. Do NOT use for: debugging code, writing tests, reviewing PRs, or raw GitHub issue/PR operations with no delivery context."
 ---
 
 # CCPM - Claude Code Project Manager
@@ -50,6 +50,11 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 **Read**: `references/track.md`
 **Covers**: Status, standup, search, in-progress, next priority, blocked items, validation.
 
+### Several tasks at once — the fleet
+**When**: The request holds two or more pieces that could each ship on their own, or the user hands over more work while an epic is running.
+**Read**: `references/fleet.md`
+**Covers**: Splitting work into tracks, one `track-lead` sub-orchestrator per track planning at the same time, checking the plans for clashes, sharing the worker budget, landing PRs one at a time.
+
 ---
 
 ## Meta-agents & usage pacing (Vstack)
@@ -86,6 +91,7 @@ For deterministic operations — anything that reads and reports without needing
 | What's in progress | `bash references/scripts/in-progress.sh` |
 | What's next | `bash references/scripts/next.sh` |
 | What's blocked | `bash references/scripts/blocked.sh` |
+| Plan several epics together (waves, clashes) | `python3 references/scripts/fleet-plan.py` |
 | Validate project state | `bash references/scripts/validate.sh` |
 | Render the roadmap/gantt | `bash references/scripts/roadmap.sh` |
 | Set up the roadmap chart (one-time) | `ROADMAP_PLAN=<plan file> bash references/scripts/roadmap-init.sh` |
@@ -101,6 +107,7 @@ Plan a feature:     "I want to build X" or "create a PRD for X"
 Parse to epic:      "turn the X PRD into an epic"
 Decompose:          "break down the X epic into tasks"
 Sync to GitHub:     "push the X epic to GitHub"
+Several at once:    "build X, fix Y and add Z" → parallel tracks (references/fleet.md)
 Start an issue:     "start working on issue 42"
 Check status:       "what's our status" / "standup"
 See the roadmap:    "/sync" (gantt opens the report) or "show the roadmap"
