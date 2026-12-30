@@ -31,8 +31,8 @@ Write each phase in this exact form. `roadmap-publish.py` reads it, so the chart
    roadmap file: a `# <Project> roadmap` title and the `## Phase` sections only. Leave review notes and
    anything private in the working plan. If `git check-ignore .claude/roadmap.json` finds nothing, ignore
    `/.claude/roadmap.json` too.
-2. If the main checkout's `.claude/roadmap.json` has no `plan`, set up the chart. This creates the repo's
-   own GitHub Project and prints a README line; put that line in the same PR:
+2. If the main checkout's `.claude/roadmap.json` has no `plan`, set up the chart. This prints a README
+   line; put it in the same PR:
    ```bash
    ROADMAP_PLAN=docs/plans/roadmap.md bash ~/vstack/orchestrator/ccpm/references/scripts/roadmap-init.sh
    ```
@@ -44,5 +44,5 @@ Write each phase in this exact form. `roadmap-publish.py` reads it, so the chart
 From then on, two hooks refresh the chart when a PR is opened and before one is merged
 (`~/vstack/orchestrator/ccpm/references/sync.md`).
 
-**Never block the work on the chart.** If setup fails (often a missing `project` scope), or that PR may not
+**Never block the work on the chart.** If setup fails, or that PR may not
 be merged yet, start the first slice anyway and report the step that is left.

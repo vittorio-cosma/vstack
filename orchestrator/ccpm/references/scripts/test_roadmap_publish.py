@@ -127,14 +127,14 @@ class Publish(unittest.TestCase):
                     self.assertEqual(rp.main(["publish"]), 1)
             self.assertIn(want, err.getvalue())
 
-    def test_project_failure_still_publishes_chart_and_retries(self):
+    def test_publish_pushes_the_chart(self):
         with mock.patch.object(rp, "load", return_value=model(pr(1, "B1"))), \
                 mock.patch.object(rp, "published", return_value=("h", {})), \
-                mock.patch.object(rp, "sync_project", side_effect=rp.Fail("scope")), \
                 mock.patch.object(rp, "push_files") as push:
-            with self.assertRaises(rp.Fail):
-                rp.publish({"plan": "p", "project_id": "x"}, "o/r", NOW)
-        self.assertIn('"digest": null', push.call_args[0][1]["state.json"])
+            rp.publish({"plan": "p"}, "o/r", NOW)
+        files = push.call_args[0][1]
+        self.assertEqual(set(files), {"gantt-light.svg", "gantt-dark.svg", "README.md", "vercel.json", "state.json"})
+        self.assertTrue(json.loads(files["state.json"])["digest"])
 
     def test_refuses_a_foreign_roadmap_branch(self):
         refs = [{"ref": "refs/heads/roadmap", "object": {"sha": "s"}}]
@@ -151,19 +151,13 @@ class Publish(unittest.TestCase):
 
 
 FAKE_GH = """#!/bin/bash
-case "$*" in
-  "repo view"*) echo o/shop ;;
-  "project create"*) echo "$*" >> "$LOG"; echo '{"number": 7, "id": "P7"}' ;;
-  "project field-list"*) echo '{"fields": [{"name": "Start", "id": "S"}, {"name": "Target", "id": "T"}]}' ;;
-  "project list"*) echo '{"projects": []}' ;;
-  "api user"*) echo o ;;
-esac
+[ "$1 $2" = "repo view" ] && echo o/shop
 """
 
 
-class Init(unittest.TestCase):
-    def run_init(self, before=None, **env):
-        """Run roadmap-init.sh from a linked worktree; return (project title, config, output)."""
+class Scripts(unittest.TestCase):
+    def run_script(self, name, before=None, **env):
+        """Run a script from a linked worktree; return (exit code, main checkout's config, output)."""
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
             main, tree = d / "main", d / "tree"
@@ -171,33 +165,37 @@ class Init(unittest.TestCase):
             subprocess.run(["git", "init", "-q", str(main)], check=True)
             subprocess.run(git + ["commit", "-q", "--allow-empty", "-m", "x"], check=True)
             subprocess.run(git + ["worktree", "add", "-q", str(tree)], check=True, capture_output=True)
-            if before:
-                (main / ".claude").mkdir()
-                (main / ".claude/roadmap.json").write_text(json.dumps(before))
+            config = main / ".claude/roadmap.json"
+            if before is not None:
+                config.parent.mkdir()
+                config.write_text(json.dumps(before))
             (d / "gh").write_text(FAKE_GH)
             (d / "gh").chmod(0o755)
             clean = {k: v for k, v in os.environ.items() if not k.startswith(("ROADMAP_", "GIT_"))}
-            r = subprocess.run(["bash", str(Path(__file__).with_name("roadmap-init.sh"))], cwd=tree, text=True,
-                               capture_output=True, env=dict(clean, PATH="%s:%s" % (d, clean["PATH"]),
-                                                             LOG=str(d / "log"), **env))
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertFalse((tree / ".claude").exists() and "ROADMAP_PLAN" in env)
-            made = (d / "log").read_text().split("--title ")[1].split(" --format")[0]
-            return made, json.loads(((main if "ROADMAP_PLAN" in env else tree) / ".claude/roadmap.json").read_text()), r.stdout
+            r = subprocess.run(["bash", str(Path(__file__).with_name(name))], cwd=tree, text=True,
+                               capture_output=True, env=dict(clean, PATH="%s:%s" % (d, clean["PATH"]), **env))
+            self.assertFalse((tree / ".claude").exists())
+            return r.returncode, json.loads(config.read_text()) if config.exists() else None, r.stdout + r.stderr
 
-    def test_a_plan_gets_its_own_project_and_a_readme_line(self):
-        title, cfg, out = self.run_init(ROADMAP_PLAN="docs/plans/roadmap.md")
-        self.assertEqual((title, cfg["title"], cfg["plan"]), ("shop roadmap", "shop roadmap", "docs/plans/roadmap.md"))
+    def test_init_writes_the_plan_and_prints_a_readme_line(self):
+        code, cfg, out = self.run_script("roadmap-init.sh", ROADMAP_PLAN="docs/plans/roadmap.md")
+        self.assertEqual((code, cfg), (0, {"plan": "docs/plans/roadmap.md"}))
         self.assertIn('src="https://github.com/o/shop/raw/roadmap/gantt-light.svg"', out)
 
-    def test_a_planned_repo_keeps_its_project_and_an_epic_one_does_not(self):
-        old = {"title": "Vstack Roadmap", "skip": ["A"]}
-        title, cfg, _ = self.run_init(before=dict(old, plan="p.md"), ROADMAP_PLAN="p.md")
-        self.assertEqual((title, cfg["skip"]), ("Vstack Roadmap", ["A"]))
-        self.assertEqual(self.run_init(before=old, ROADMAP_PLAN="p.md")[0], "shop roadmap")
+    def test_init_keeps_settings_and_drops_old_project_ids(self):
+        old = {"title": "Vstack Roadmap", "project_number": 1, "project_id": "P", "skip": ["A"], "plan": "p.md"}
+        self.assertEqual(self.run_script("roadmap-init.sh", old, ROADMAP_PLAN="p.md")[1], {"plan": "p.md", "skip": ["A"]})
 
-    def test_without_a_plan_nothing_changes(self):
-        self.assertEqual(self.run_init()[0], "Vstack Roadmap")
+    def test_init_needs_a_plan(self):
+        code, cfg, out = self.run_script("roadmap-init.sh")
+        self.assertEqual((code, cfg), (1, None))
+        self.assertIn("ROADMAP_PLAN", out)
+
+    def test_roadmap_never_fails(self):
+        for before, want in ((None, "none in this repo"), ({}, "could not draw it")):
+            code, _, out = self.run_script("roadmap.sh", before)
+            self.assertEqual(code, 0)
+            self.assertIn(want, out)
 
 
 if __name__ == "__main__":
