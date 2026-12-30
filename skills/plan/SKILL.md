@@ -128,7 +128,7 @@ Then:
 > Reply **approve** (or "go ahead") and run **`/implement`** to execute the plan.
 > If you want changes, tell me what to adjust.
 
-For a phased plan, also say what approval sets up: the phases go into the repo's roadmap file and, the first time, the repo gets its own GitHub Project and a chart in its README.
+For a phased plan, also say what approval sets up: the phases go into the repo's roadmap file and, the first time, the repo gets a chart in its README.
 
 **Do not write or modify any product code until the user approves.**
 

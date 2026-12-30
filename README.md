@@ -39,7 +39,7 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 
 You need [Claude Code](https://claude.com/claude-code), `git`, the GitHub CLI (`gh`), Python 3 and
 Node. It is developed on macOS and untested elsewhere.
-Some skills need more: `agent-browser` (browser QA), `jq` and the `gh` `project` scope (roadmap),
+Some skills need more: `agent-browser` (browser QA), `jq` (roadmap),
 `pdftotext` and `tesseract` (`/cheatsheet-create`), the Supabase CLI (migrations).
 
 ```sh

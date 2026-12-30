@@ -305,23 +305,20 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 
 ## Tracking & roadmap
 
-- **Live work:** epics/issues (+ `gh-sub-issue` hierarchy) with Start/Target date fields in a
-  GitHub Project (free on any plan). `orchestrator/ccpm/references/scripts/roadmap-init.sh`
-  bootstraps it once; a project caches the ids in its gitignored `.claude/roadmap.json`.
-- **Work run from a plan file:** `roadmap-publish.py` derives the gantt from the plan and its PRs
-  and keeps the Project and a chart for the README current (`ccpm/references/sync.md`).
+- **Live work:** epics/issues (+ `gh-sub-issue` hierarchy).
+- **Roadmap:** `roadmap-publish.py` draws a gantt from the repo's plan file and its PRs, and keeps it
+  current in the README (`ccpm/references/sync.md`). Nobody types dates.
 - **Outcome ledger:** `master-state.md` + `TODOS.md` + memory, reconciled by `/update-state` at
   merge time.
 - **The operator sees it through the orchestrator:** `/sync` opens with the **roadmap/gantt
-  rendered in the terminal** (`roadmap.sh`) — epics on a timeline by Start/Target, a today
-  marker, drift highlighted — followed by the status TLDR (in flight / blocked / merged since
+  rendered in the terminal** (`roadmap.sh`) — phases on a timeline of their PRs — followed by the status TLDR (in flight / blocked / merged since
   last sync / corrections pending). No GitHub tab required.
 
 ## Daily flow
 
 1. **`/sync`** → the gantt/roadmap + status TLDR.
-2. Talk to the orchestrator in plain language: "I want to build X" → PRD → epic → tasks → dates
-   set in the Project → parallel agents launched, each in its own worktree/branch/PR.
+2. Talk to the orchestrator in plain language: "I want to build X" → PRD → epic → tasks →
+   parallel agents launched, each in its own worktree/branch/PR.
 3. **The orchestrator decides the workflow weight** — trivial request → straight to a
    low-cost worker; feature → full pipeline.
 4. Workers implement (cheapest-capable model, escalating on failure). Reviews run cross-model;
@@ -363,7 +360,7 @@ The system was assembled 2026-12-20 → 2026-12-22. All steps of the original mi
 complete: the global constitution rewritten; the CCPM skill taken in and its landing step
 replaced with the tiered pipeline; the skills made model-invokable and the old base layer
 retired (its archive was deleted 2026-12-14); the local gate built in the reference project; the
-meta-agents and the pacer stood up; the roadmap wired to a GitHub Project; the template
+meta-agents and the pacer stood up; the roadmap wired to a GitHub Project (dropped 2026-12-30 for the README chart); the template
 extracted. On 2026-12-22 the three separate pieces (a public fork of CCPM, an unpublished skills
 repo, an unpublished template repo) were combined into one private repo. This public repo is a
 cleaned copy of it and starts from a single commit.

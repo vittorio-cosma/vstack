@@ -38,7 +38,7 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 ### 3. Sync — Push to GitHub
 **When**: Local epic/tasks need to become GitHub issues, progress needs to be posted as comments, or a bug is found and needs a linked issue created.
 **Read**: `references/sync.md`
-**Covers**: Epic sync (epic + tasks → GitHub issues), issue sync (progress comments), closing issues/epics, bug reporting against completed issues, and **roadmap wiring** (enrolling epics on the GitHub Project with Start/Target dates for the gantt — one-time setup + per-epic enrollment in `references/sync.md`).
+**Covers**: Epic sync (epic + tasks → GitHub issues), issue sync (progress comments), closing issues/epics, bug reporting against completed issues, and the **roadmap chart** drawn from a plan file and its PRs (`references/sync.md`).
 
 ### 4. Execute — Start building
 **When**: User wants to start working on one or more GitHub issues with parallel agents.
@@ -88,7 +88,7 @@ For deterministic operations — anything that reads and reports without needing
 | What's blocked | `bash references/scripts/blocked.sh` |
 | Validate project state | `bash references/scripts/validate.sh` |
 | Render the roadmap/gantt | `bash references/scripts/roadmap.sh` |
-| Bootstrap the roadmap Project (one-time) | `bash references/scripts/roadmap-init.sh` |
+| Set up the roadmap chart (one-time) | `ROADMAP_PLAN=<plan file> bash references/scripts/roadmap-init.sh` |
 
 Use the LLM for work that requires reasoning: writing PRDs, analyzing parallelism, launching agents, synthesizing updates.
 

@@ -5,8 +5,8 @@ Nobody types dates. Phases and slices come from the plan on the default branch; 
 times come from the pull requests whose titles name a slice. Subcommands:
 
   show                  print the gantt for the repo in the current directory (used by /sync)
-  publish               refresh the repo's `roadmap` branch and its GitHub Project; two Claude Code
-                        hooks run it when a PR is opened and before one is merged (docs: sync.md)
+  publish               refresh the repo's `roadmap` branch; two Claude Code hooks run it when a PR is
+                        opened and before one is merged (docs: sync.md)
 
 A repo opts in with a "plan" key in its .claude/roadmap.json (see roadmap-init.sh):
 
@@ -281,45 +281,6 @@ def page(model, now, repo, plan):
 
 # --- publishing --------------------------------------------------------------------------------
 
-def sync_project(cfg, repo, phases, now):
-    """One draft item per phase. Target is the last merge, or today while a PR is open: never a guess."""
-    num, owner = str(cfg["project_number"]), cfg["owner"]
-    fields = {f["name"]: f for f in ghj("project", "field-list", num, "--owner", owner,
-                                        "--limit", "100", "--format", "json")["fields"]}
-    items = ghj("project", "item-list", num, "--owner", owner, "--limit", "1000", "--format", "json")["items"]
-    options = {o["name"]: o["id"] for o in fields["Status"].get("options", [])}
-    day = lambda t: datetime.fromtimestamp(t).strftime("%Y-%m-%d") if t else None
-    for p in phases:
-        mark = "<!-- roadmap:%s:%s -->" % (repo, p["key"])
-        title = "%s. %s" % (p["key"], p["name"])
-        body = "\n".join(["%d of %d slices merged. Target is the last merge, or today while a pull request "
-                          "is open; it is not a forecast." % (p["done"], p["total"]), ""]
-                         + ["- [%s] %s %s" % ("x" if s["state"] == "done" else " ", s["id"], s["name"])
-                            for s in p["slices"]] + ["", mark])
-        item = next((i for i in items if mark in ((i.get("content") or {}).get("body") or "")), None)
-        if item is None:
-            made = ghj("project", "item-create", num, "--owner", owner, "--title", title,
-                       "--body", body, "--format", "json")
-            item = {"id": made["id"]}
-        elif item["content"]["body"].strip() != body or item["content"].get("title") != title:
-            gh("project", "item-edit", "--id", item["content"]["id"], "--title", title, "--body", body)
-        want = {"start": day(p["start"]), "status": p["status"],
-                "target": day(p["end"] or (now if p["open"] else None))}
-        for key, value in want.items():
-            if (item.get(key) or None) == value:
-                continue
-            f = fields[key.capitalize()]
-            edit = ["project", "item-edit", "--id", item["id"], "--project-id", cfg["project_id"],
-                    "--field-id", f["id"]]
-            if value is None:
-                gh(*edit, "--clear")
-            elif key == "status":
-                if value in options:
-                    gh(*edit, "--single-select-option-id", options[value])
-            else:
-                gh(*edit, "--date", value)
-
-
 def push_files(repo, files, head):
     tree = ghj("api", "repos/%s/git/trees" % repo, body={"tree": [
         {"path": k, "mode": "100644", "type": "blob", "content": v} for k, v in files.items()]})
@@ -353,21 +314,12 @@ def publish(cfg, repo, now):
     head, state = published(repo)
     if (state.get("digest"), state.get("source")) == (digest, source) and now - state["generated"] < HOUR:
         return "up to date"
-    failed = None
-    if cfg.get("project_id"):
-        try:
-            sync_project(cfg, repo, model["phases"], now)
-        except (Fail, KeyError) as e:
-            failed = "GitHub Project not updated: %r" % e
     files = {"gantt-%s.svg" % t: svg(model, now, t) for t in THEMES}
     files["README.md"] = page(model, now, repo, cfg["plan"])
     # Keeps Vercel from building this branch.
     files["vercel.json"] = json.dumps({"git": {"deploymentEnabled": False}}) + "\n"
-    # Without the digest, the next run tries the Project again.
-    files["state.json"] = json.dumps({"digest": None if failed else digest, "source": source, "generated": now}) + "\n"
+    files["state.json"] = json.dumps({"digest": digest, "source": source, "generated": now}) + "\n"
     push_files(repo, files, head)
-    if failed:
-        raise Fail(failed)
     return "published, " + summary(model["phases"])
 
 
@@ -415,7 +367,7 @@ def main(argv):
             print(show(load(cfg, repo), now))
             return 0
         LOCK.parent.mkdir(exist_ok=True)
-        with open(LOCK, "w") as lock:  # two sessions at once could create the same Project item twice
+        with open(LOCK, "w") as lock:  # two sessions at once would race on the branch
             fcntl.flock(lock, fcntl.LOCK_EX)
             print(clock(now), repo, publish(cfg, repo, now))
     except Exception as e:  # runs from a hook, so one log line beats a traceback

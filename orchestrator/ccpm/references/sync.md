@@ -20,50 +20,35 @@ REPO=$(echo "$remote_url" | sed 's|.*github.com[:/]||' | sed 's|\.git$||')
 
 ---
 
-## Roadmap / gantt — one-time wiring
+## Sub-issue hierarchy — one-time setup
 
-The orchestrator tracks live work as GitHub issues and reads epic **Start/Target** dates from a
-GitHub **Project** to render the roadmap/gantt in the terminal — the operator never opens GitHub
-to see where things stand (`~/vstack/docs/architecture.md` § "Tracking & roadmap"). Two one-time setup
-steps, both run by the operator because each needs something an agent can't mint:
-
-1. **Sub-issue hierarchy** (epics → tasks as real GitHub sub-issues). Install the extension once:
-   ```bash
-   gh extension install yahsan2/gh-sub-issue
-   ```
-   Epic sync auto-detects it (`gh extension list | grep yahsan2/gh-sub-issue`); without it, tasks
-   are created as plain issues labelled `epic:<name>` and nothing breaks.
-
-2. **Roadmap Project + date fields.** `gh project` needs the `project` OAuth scope (free on
-   user/org accounts, but not in the default token). Grant it once, then bootstrap:
-   ```bash
-   gh auth refresh -s project --hostname github.com     # interactive, one-time
-   bash references/scripts/roadmap-init.sh               # creates "Vstack Roadmap" + Start/Target
-   ```
-   `roadmap-init.sh` is idempotent and writes `.claude/roadmap.json` so the other steps find the
-   project.
-
-**Render it** any time via the operator `/sync` skill (the gantt opens the report), or directly:
+Epics → tasks as real GitHub sub-issues need this extension, installed once:
 ```bash
-bash references/scripts/roadmap.sh          # ROADMAP_FIXTURE=<file.json> renders offline/sample data
+gh extension install yahsan2/gh-sub-issue
 ```
-### Work that runs from a plan file instead of epics
+Epic sync auto-detects it (`gh extension list | grep yahsan2/gh-sub-issue`); without it, tasks
+are created as plain issues labelled `epic:<name>` and nothing breaks.
 
-Epics reach the Project through Epic Sync. Work driven by a plan in `docs/plans/` and slice PRs never
-passes through it, so the Project stays empty. `/plan` and `/implement` set such a repo up when a plan has
-several phases (`~/skills/_shared/phased-plan.md`). To do it by hand, name the plan once:
+---
+
+## Roadmap / gantt
+
+The roadmap is drawn from a plan file and its pull requests, in the README and in the terminal. There is no
+GitHub Project. `/plan` and `/implement` set a repo up when a plan has several phases
+(`~/skills/_shared/phased-plan.md`). To do it by hand, name the plan once:
 ```bash
 ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
+bash references/scripts/roadmap.sh                       # print it in the terminal; /sync opens with it
 ```
-The repo gets its own Project, `<repo> roadmap`, unless its config already has a plan.
+Epics synced as GitHub issues appear on the chart only if the plan file lists their work as phases.
+
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
 PR that names a slice counts as that slice. The plan format is
 in the script's docstring. Add `"skip": ["A"]` to `.claude/roadmap.json` for phases without PRs.
 
-Each publish updates one Project item per phase and a generated `roadmap` branch holding the chart and
-a slice table. `main` gets no bot commits. Never edit or delete that branch. `roadmap-init.sh` prints the
+Each publish updates a generated `roadmap` branch holding the chart and a slice table. `main` gets no bot commits. Never edit or delete that branch. `roadmap-init.sh` prints the
 README line that shows the chart; keep it on one line, or GitHub breaks the tag apart.
 
 Two hooks in `~/.claude/settings.json` keep it current, once per machine. In repos without a plan they
@@ -104,8 +89,7 @@ command it cannot fully parse, such as one containing `$(...)`:
 The refresh runs before the merge, so the PR being merged shows as in review until the next refresh.
 PRs opened or merged on github.com, or from another repo with `-R`, do not trigger one; run `publish` by hand if that matters.
 
-Every rendering path degrades cleanly — no scope, no project, or no dated epics each print a one-line
-hint instead of an error.
+`roadmap.sh` never fails: without a roadmap it prints a one-line hint.
 
 ---
 
@@ -142,41 +126,6 @@ rm -f "$body_file"
 ```
 
 Write `github: $epic_url` into epic.md right away (see Step 4), so an interrupted sync does not create the epic twice.
-
-**Step 1b — Enroll the epic on the roadmap (best-effort):**
-
-The orchestrator renders the gantt from a GitHub Project (see `references/scripts/roadmap.sh`
-and the `## Roadmap / gantt` note below). Add the new epic issue to that Project so it shows up
-on the timeline. This is **best-effort** — if the Projects scope isn't granted or the Project
-hasn't been bootstrapped yet, skip it silently; the epic sync must still succeed.
-
-```bash
-# Only if the roadmap is wired (scope granted + bootstrap run).
-if [ -f .claude/roadmap.json ] && command -v jq >/dev/null 2>&1; then
-  proj=$(jq -r '.project_number' .claude/roadmap.json)
-  owner=$(jq -r '.owner' .claude/roadmap.json)
-  gh project item-add "$proj" --owner "$owner" --url "$epic_url" >/dev/null 2>&1 \
-    && echo "• Added epic to roadmap project #$proj" \
-    || echo "• Roadmap enroll skipped (scope/project not ready) — run roadmap-init.sh later"
-fi
-```
-
-Set the epic's **Start** and **Target** dates when they're known (from the PRD/epic planning).
-`gh project item-edit` identifies the project and fields by **node id** (`PVTP_…`/`PVTF_…`) — there
-is **no `--field`-by-name flag** (confirmed against gh 2.92.0). `roadmap-init.sh` caches those ids
-in `.claude/roadmap.json`, so read them from there and resolve the epic's item id by its issue url:
-
-```bash
-cfg=.claude/roadmap.json
-PID=$(jq -r .project_id "$cfg"); SFID=$(jq -r .start_field_id "$cfg"); TFID=$(jq -r .target_field_id "$cfg")
-NUM=$(jq -r .project_number "$cfg"); OWN=$(jq -r .owner "$cfg")
-ITEM=$(gh project item-list "$NUM" --owner "$OWN" --format json \
-         | jq -r --arg u "$epic_url" '.items[] | select(.content.url==$u) | .id')
-gh project item-edit --project-id "$PID" --id "$ITEM" --field-id "$SFID" --date <YYYY-MM-DD>
-gh project item-edit --project-id "$PID" --id "$ITEM" --field-id "$TFID" --date <YYYY-MM-DD>
-```
-
-Undated epics still render — they're listed under "Undated" below the gantt rather than dropped.
 
 **Step 2 — Create task issues:**
 
