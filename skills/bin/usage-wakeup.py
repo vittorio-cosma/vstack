@@ -514,6 +514,12 @@ def cmd_tick(_):
         try:
             r = claude("--bg", "--resume", e["session"], *model, notice(e), cwd=job["cwd"])
             log(f"{name}: restarted, exit {r.returncode} {(r.stdout + r.stderr).strip()[:300]}")
+            if model and r.returncode == 0:
+                # With another model Claude Code continues in a copy, so the original is finished.
+                copy = re.search(r"backgrounded · (\w+)", r.stdout)
+                if copy:
+                    save(STATE / f"priority-{copy[1]}.json", priority(e["session"]))
+                forget(path, e)
         except (OSError, subprocess.TimeoutExpired) as err:
             log(f"{name}: restart failed: {err}")
     return 0

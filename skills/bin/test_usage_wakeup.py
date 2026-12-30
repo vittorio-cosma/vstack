@@ -167,7 +167,7 @@ class Tick(Failures):
         def claude(*args, cwd=None):
             if args[0] != "agents":
                 done.append(args)
-                return mock.Mock(returncode=0, stdout="", stderr="")
+                return mock.Mock(returncode=0, stdout="backgrounded · c0py1234 · name", stderr="")
             return mock.Mock(stdout="" if row == "broken" else json.dumps(
                 [{"sessionId": s, "cwd": "/", **row} for s in sessions] if row else []))
         with mock.patch.object(uw, "claude", claude), \
@@ -216,7 +216,10 @@ class Tick(Failures):
 
     def test_model_is_passed(self):
         self.park(model="opus")
+        uw.save(uw.STATE / "priority-s.json", "high")
         self.assertEqual(self.tick(self.gone)[0][3:5], ("--model", "opus"))
+        self.assertEqual(self.tick(self.gone), [])  # continued as a copy: one restart only
+        self.assertEqual(uw.priority("c0py1234-rest"), "high")
 
     def test_important_first_and_two_at_a_time(self):
         for s in ("a", "b", "c"):

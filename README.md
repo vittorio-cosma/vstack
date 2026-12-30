@@ -30,7 +30,7 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 | [`skills/`](skills/INDEX.md) | The skill arsenal (`/plan`, `/implement`, `/review`, `/merge`, the design chain, the QA tail, …). |
 | `skills/_shared/` | Contracts shared by the skills. [`models.md`](skills/_shared/models.md) is the live model policy. |
 | `skills/agents/` | Subagent definitions, including the model-policy agent and the learning agent. |
-| `skills/bin/` | `skills-lint.sh` (the check for this repo), `install-agents.sh` and `usage-wakeup.py` (continues background sessions after a usage limit). |
+| `skills/bin/` | `skills-lint.sh` (the check for this repo), `install-agents.sh` and `usage-wakeup.py` (keeps background sessions working across usage limits). |
 | [`template/`](template/README.md) | The scaffold for a new project that uses Vstack. |
 | `install.sh` | Wires a machine to this checkout. |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Whose work is included, and under which licence. |
@@ -53,16 +53,17 @@ link in `~/.claude/skills/` per skill named in `skills/global-skills.txt`, the o
 and the agents in `~/.claude/agents/`. The clone must live at `~/vstack` — skills and the template
 refer to that path. To uninstall, delete those links and the clone.
 
-### Continue after a usage limit (optional)
+### Keep working across usage limits (optional)
 
 ```sh
 python3 ~/vstack/skills/bin/usage-wakeup.py install
 ```
 
-When a background session is stopped by your plan's 5-hour limit, this wakes it after the reset so
-it continues without you. Agents are also warned at 85% so they save their work first. Unlike
-`install.sh`, it edits `~/.claude/settings.json`: it adds three hooks and wraps your statusline
-command, and keeps a backup beside the file. `uninstall` removes exactly what it added; run it
+When a background session is stopped by your plan's 5-hour or weekly limit, this wakes it after the reset so
+it continues without you. If only one model is at its limit, the session continues on another. Agents are
+warned before a limit so they save their work first, and sessions you mark `low` give way to the rest. Unlike
+`install.sh`, it edits `~/.claude/settings.json` (four hooks and a wrapper around your statusline
+command, with a backup beside the file) and adds a macOS timer in `~/Library/LaunchAgents/`. `uninstall` removes exactly what it added; run it
 before deleting the clone. Details and limits: [`usage-pacer.md`](skills/_shared/usage-pacer.md).
 
 ### Your own private skills (optional)

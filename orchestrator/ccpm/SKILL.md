@@ -61,7 +61,7 @@ they do not sit in the worker/review chains. Defined in `~/skills` (this repo's 
 |------|------------|------------------|
 | **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Cost/quality governor; owns `~/skills/_shared/models.md` + its changelog. Optimises tiers down, bumps up on the review ledger, enforces the model invariants. | After an epic closes, on a sustained review-ledger signal, or when a model ID changes. |
 | **learning agent** (`~/skills/agents/learning-agent.md`) | Memory writer; distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`) — never CLAUDE.md. Digest comes back to L0 so lessons change routing. | Weekly and after any epic closes; **an operator correction immediately** (it outranks everything). |
-| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | An L0 *function*, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
+| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | A script plus L0 judgment, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows and wakes parked sessions after a reset. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
 
 Model assignments for the two agents live in `~/skills/_shared/models.md` (mid tier), validated by
 `skills-lint`. Hard invariants L0 never breaks: a reviewer never runs on the producer's model; T2

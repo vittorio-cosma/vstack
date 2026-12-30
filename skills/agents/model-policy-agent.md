@@ -63,7 +63,8 @@ These are invariants from the law, not knobs:
   heavy-class model that is not the producer's exact ID. Heavy-class = `claude-opus-5-6` (first
   choice), `claude-opus-5-5` (the alt-voice) or Fable 5.x. No gate may require Fable or wait for it. You may never cost-optimise
   a T2 round below that floor.
-- **The L0 orchestrator is never downgraded.** It runs on the highest available model, always —
+- **The L0 orchestrator runs on Opus or Sonnet**, never the cheap tier, and never Fable as a standing
+  assignment (`models.md`, "Fable is the specialist") —
   routing/decomposition/pacing mistakes are the most expensive in the system.
 - **Subscription compute only.** NEVER assign, suggest, or route to the separately-billed Anthropic
   API — no `ANTHROPIC_API_KEY` path exists in Vstack. When the subscription window is tight the
