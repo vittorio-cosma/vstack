@@ -102,8 +102,8 @@ A lead returns `TRACK_READY` with a PR that has passed its tier's reviews and ga
 1. Merge through `/merge`, one PR at a time, smallest or most depended-on first. In a repo where the user
    keeps merge authority, report the PR and stop.
 2. After each merge, tell the other ready tracks to bring in the default branch and re-run their gate.
-   A gate from before the merge no longer counts. If resolving a conflict changed code, that track also
-   repeats its review.
+   A gate from before the merge no longer counts. If a code file had to be resolved by hand, that merge
+   also gets a review.
 3. Mark the epic `completed`, then start the tracks that were waiting for it.
 
 A blocked track never stops the others. Answer its `ESCALATION` yourself if the plan or repo settles it;

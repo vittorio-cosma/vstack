@@ -80,9 +80,11 @@ read them.
    - Blocking means: wrong behaviour, a broken rule of the repo, or a PRD requirement that is missing or has
      no test. Send blocking findings to the worker that wrote the code with `SendMessage` (load it with
      `ToolSearch` if needed), then let the same reviewer check the fix. List the rest in the PR; do not fix them.
-5. If you are resumed because the default branch moved: merge it into your branch, re-run the gate, post a
-   new gate record, and repeat the review if resolving conflicts changed code. You may resolve conflicts
-   yourself when both sides only added lines; otherwise use a worker.
+5. If you are resumed because the default branch moved: merge it into your branch (do not rebase), re-run the
+   gate and post a new gate record. Resolve conflicts yourself when keeping both sides' additions is the whole
+   resolution, such as two entries in one registry line; otherwise use a worker. If any code file was resolved
+   by hand, get one review of that merge only, on a different model from whoever resolved it (you, if you did).
+   A merge without conflicts needs only the gate.
 
 ```text
 TRACK_READY
