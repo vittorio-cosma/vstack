@@ -241,9 +241,9 @@ audit trail for cost/quality moves.
   unchanged. Undo: revert this commit.
 - **2026-12-30 (b)** — Added `track-lead` (heavy, medium): the sub-orchestrator that plans and runs one
   track when several run in parallel. Heavy because it decomposes and routes work, where mistakes cost
-  the most, as with `plan-runner-agent`.
-  Trial the mid tier once some tracks have
-  landed. Evidence so far: one two-track trial on 2026-12-31, both tracks delivered. Its workers and reviewers keep their existing tiers. Undo: revert this commit.
+  the most, as with `plan-runner-agent`. Evidence so far: one two-track trial on 2026-12-31, both tracks
+  delivered. Trial the mid tier once some real tracks have landed. Its workers and reviewers keep their
+  existing tiers. Undo: revert this commit.
 - **2026-12-30** — Alt-voice `claude-fable-5` → `claude-opus-5-5`; Fable is now optional everywhere.
   Evidence: operator directive ("make it so Fable is not a blocker"); T2 PRs from Opus 5.6 sessions
   had passed other checks but could not merge because the table required a Fable round while Fable was
