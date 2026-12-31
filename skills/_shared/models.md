@@ -11,8 +11,8 @@ validates all pins against this file (its allow-list is parsed from this table).
 live policy, not a frozen pin: the policy agent optimises assignments down to the cheapest capable
 tier and bumps them up on review-ledger evidence, logging every move in the Changelog below. Read
 this file fresh each run; never assume a static assignment. Invariants that never move: a reviewer
-never runs on the producer's model; T2 keeps a heavy-tier floor; the orchestrator runs on the
-highest model; NEVER the separately-billed Anthropic API.
+never runs on the producer's model; T2 keeps a heavy-tier floor; the orchestrator runs on
+Opus or Sonnet, never the cheap tier; NEVER the separately-billed Anthropic API.
 
 ## Current model tiers
 
@@ -32,7 +32,20 @@ fraction of 4.5's price ($0.10/$0.50 per MTok under 100K-token prompts) — eval
 refresh. **Alt-voice caveat:** alias `opus` resolves to Opus **5.6**, so the 5.5 alt-voice is reachable
 only by dispatching `second-voice-reviewer` with no `model` parameter.
 
-**Fable is optional.** No gate requires it. See "A review slot never waits for one model" below.
+## Fable is the specialist, not the default
+
+The orchestrator runs on `opus`, or on `sonnet` when Opus is limited or the work is routine. Fable, or
+whatever later model sits above the heavy tier, is called in for one hard question at a time:
+
+- **Call it when** the heavy tier has failed twice on the same problem, two reviewers disagree on a blocking
+  finding, or a decision is both costly to reverse and unclear (an architecture, a migration, a money rule).
+- **How:** one agent with `model: "fable"`, `effort: "high"`, one self-contained question and the evidence so
+  far. It returns an answer; the caller does the work. Never make it a session's model, a lead, a worker or a
+  fleet. Its one other use is standing in for a reviewer, as described below. No approval is needed. Say in the PR or report what it was asked and what it changed.
+- **If it is unavailable**, would need paid usage credits (never allowed), or `usage-wakeup.py status` lists it at its limit, continue on the heavy tier.
+  Park only the question that needs it (`park --until fable`), and only if nothing else is left to do.
+
+No gate requires it. See "A review slot never waits for one model" below.
 
 ## Current agent → tier assignments
 
@@ -72,8 +85,8 @@ errors on the money-path tasks that the heavy worker passed; on non-money tasks 
 and the mid pin's ~45% cost saving stands.
 
 > Meta-agents sit at the mid tier; the `model-policy-agent` may self-escalate to the heavy tier for
-> a deep ledger analysis (a per-process override, allowed by the ladder). The usage pacer is an L0
-> orchestrator *function*, not an agent — it has no pin (see
+> a deep ledger analysis (a per-process override, allowed by the ladder). The usage pacer is a
+> script plus L0 judgment, not an agent — it has no pin (see
 > [`usage-pacer.md`](usage-pacer.md)).
 
 ## Cross-model review slot — pick by producer and tier
@@ -157,7 +170,8 @@ for +5.5 points).
 | T2 adversarial rounds | heavy / alt-voice | **high** | heavy floor; long reasoning before the verdict measurably reduces harmful judge self/family bias |
 | Post-validate triage | heavy | high | the ship/merge decision is intelligence-sensitive |
 | Docs / reporting / meta-agents | mid | medium | model default |
-| Orchestrator (interactive session) | highest available | model default (high on Fable); xhigh only for long autonomous runs | never downgraded |
+| Orchestrator (interactive session) | heavy; mid when Opus is limited or the work is routine | medium; high for long autonomous runs | operator's choice, 2026-12-30; never the cheap tier |
+| Specialist question | Fable 5.x | high | one question, one answer; see "Fable is the specialist" |
 
 Per-model floors — effort sensitivity differs **by version**, not by family name:
 
@@ -167,7 +181,7 @@ Per-model floors — effort sensitivity differs **by version**, not by family na
   Analysis medium-effort index 45 vs 59 for Opus 5.6 at the same list price). This bites
   interactive sessions still pinned to it in user settings — standing recommendation: move that
   pin to the `opus` alias.
-- `claude-fable-5` / Fable 5.x — default high; xhigh reserved for long-horizon autonomous work.
+- `claude-fable-5` / Fable 5.x — high; single questions only.
 - cheap tier — low/medium, mechanical distillation only.
 
 ## How a pin takes effect in Claude Code (read before trusting any pin)
@@ -221,10 +235,15 @@ Maintained by the `model-policy-agent`. One dated entry per assignment change, w
 (which PRs / findings / dates) that justified it. The operator reviews this at will — it is the
 audit trail for cost/quality moves.
 
+- **2026-12-30 (c)** — The orchestrator runs on Opus or Sonnet instead of "highest available"; Fable becomes a
+  specialist called in for single hard questions. Evidence: operator directive. Also, Fable has its own weekly
+  limit, and an orchestrator session hit it on 2026-12-28 with three days left to the reset. Review slots are
+  unchanged. Undo: revert this commit.
 - **2026-12-30 (b)** — Added `track-lead` (heavy, medium): the sub-orchestrator that plans and runs one
   track when several run in parallel. Heavy because it decomposes and routes work, where mistakes cost
-  the most, as with `plan-runner-agent`. No ledger evidence yet; trial the mid tier once some tracks have
-  landed. Its workers and reviewers keep their existing tiers. Undo: revert this commit.
+  the most, as with `plan-runner-agent`.
+  Trial the mid tier once some tracks have
+  landed. Evidence so far: one two-track trial on 2026-12-31, both tracks delivered. Its workers and reviewers keep their existing tiers. Undo: revert this commit.
 - **2026-12-30** — Alt-voice `claude-fable-5` → `claude-opus-5-5`; Fable is now optional everywhere.
   Evidence: operator directive ("make it so Fable is not a blocker"); T2 PRs from Opus 5.6 sessions
   had passed other checks but could not merge because the table required a Fable round while Fable was

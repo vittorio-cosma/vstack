@@ -58,7 +58,7 @@ created by `install.sh`.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: HIGHEST    │
+│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: OPUS/SONNET│
 │   single human interface · PRD → epic → tasks · routing · task-weight  │
 │   classification · roadmap/gantt + TLDRs · usage pacing · QA decisions │
 ├────────────────────────────────────────────────────────────────────────┤
@@ -84,7 +84,7 @@ created by `install.sh`.
 
 | Layer | Role | Model rule |
 | --- | --- | --- |
-| L0 orchestrator | Decomposition, routing, pacing, reporting | **Highest available** — always |
+| L0 orchestrator | Decomposition, routing, pacing, reporting | **Opus or Sonnet**; Fable is called in for single hard questions |
 | Track leads | Plan and run one track each, up to a merge-ready PR | heavy tier |
 | Meta | model-policy agent, learning agent | mid tier; the policy agent may self-escalate for analyses |
 | L2 workers | implementation, docs, mechanical work | **Cheapest that truly solves the task**, escalate on failure; money-path implementation is pinned to the heavy tier |
@@ -165,7 +165,7 @@ in the global constitution as a per-repo override and it wins over this section.
 
 ## Model policy — layered, escalating, agent-governed
 
-- **L0 orchestrator: highest model available, always.** Routing, decomposition, and pacing
+- **L0 orchestrator: Opus or Sonnet.** Fable is called in for single hard questions. Routing, decomposition, and pacing
   mistakes are the most expensive mistakes in the system.
 - **L2 workers: cheapest model that truly solves the task.** "Truly solvable" is empirical — see
   the policy agent's feedback loop. Two limits from `models.md`: the cheap tier never produces
@@ -195,7 +195,7 @@ Invariants that never move, whatever `models.md` says:
 
 - A reviewer never runs on the same model as the producer it reviews.
 - T2 reviews keep a heavy-tier floor.
-- The orchestrator runs on the highest available model and is never downgraded.
+- The orchestrator runs on Opus or Sonnet, never the cheap tier.
 - Never the separately-billed Anthropic API.
 
 ## Meta-agents
@@ -209,13 +209,12 @@ and deletes disproven ones. Its digest goes to the orchestrator so lessons chang
 
 **Model-policy agent.** As above — the cost/quality governor.
 
-**Usage pacer** (`skills/_shared/usage-pacer.md`; an orchestrator function, not a separate
-agent). The whole fleet shares one subscription's rolling 5h/7d windows. The orchestrator
-monitors consumption and **paces the fleet**: shrinks parallel agent count as a window fills,
-defers low-priority tasks, schedules heavy phases (multi-round T2 reviews) away from interactive
-hours, and queues rather than drops. It never "solves" a limit by falling back to the
-separately-billed API. If the 5-hour limit is hit anyway, `skills/bin/usage-wakeup.py` wakes each
-stopped background session after the reset, so work continues without the operator.
+**Usage pacer** (`skills/_shared/usage-pacer.md`). The whole fleet shares one subscription's rolling
+5h/7d windows. The orchestrator sizes waves, defers low-priority tasks and schedules multi-round T2 reviews
+away from interactive hours. A script with a macOS timer (`skills/bin/usage-wakeup.py`), which uses no quota,
+does the rest: it holds low-priority sessions back while usage is ahead, parks sessions that hit a limit,
+wakes them after the 5-hour or weekly reset, and moves a session off a model that has reached its own limit.
+Neither ever falls back to the separately-billed API.
 
 ## Skills — the arsenal
 
@@ -376,8 +375,8 @@ cleaned copy of it and starts from a single commit.
 ## Limits to know
 
 - **Everything is session-bound.** The orchestrator and its fleet live in Claude Code sessions;
-  nothing is a daemon. The pacer exists because of this. The one exception is the usage
-  wake-up's helper, which outlives its session but not a restart of the machine.
+  nothing is a daemon. The one exception is the usage pacer's macOS timer, which restarts parked
+  sessions, also after a reboot. A session that was working, not parked, at shutdown stays down.
 - **One subscription feeds everything** — orchestrator, workers, reviewers, meta-agents. T2
   multi-round reviews are the most expensive moments; the pacer schedules them deliberately.
 - **The separately-billed Anthropic API is forbidden.** If the subscription window is exhausted,

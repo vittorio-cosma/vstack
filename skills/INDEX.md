@@ -178,7 +178,7 @@ block). You never invoke them with a slash. Model pins and effort are canonical 
 | `learning-agent` | mid | L0 orchestrator | 🟣 **Meta-agent.** Memory writer: distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`), not CLAUDE.md. Fired weekly + after any epic closes; corrections immediately. |
 
 > 🟣 **Meta-agents report to L0**, not to a pipeline skill — the orchestrator fires them, they don't
-> sit in the `/implement` or `/review` chains. The **usage pacer** is an L0 *function*, not an agent
+> sit in the `/implement` or `/review` chains. The **usage pacer** is a script plus L0 judgment, not an agent
 > (no row, no pin) — contract in `_shared/usage-pacer.md`.
 
 ---
@@ -217,7 +217,7 @@ Normative state machine: **`~/skills/_shared/workflow-harness.md`**; QA chain: *
 | `git-shipping-hygiene.md` / `pr-reconcile.md` / `push-cadence.md` | Merge/push/PR contracts. |
 | `migration-remote-sync.md` | Migration ↔ remote DB sync (🟠). |
 | `models.md` | **Canonical AI-model IDs** + per-agent tiers + changelog — owned by the `model-policy-agent`; lint reads it as the allow-list. |
-| `usage-pacer.md` | The L0 orchestrator's fleet-pacing function — rolling-window budget, shrink/defer/queue levers, never the separately-billed API. |
+| `usage-pacer.md` | Usage pacer — rolling-window budget, session priorities, parking and wake-up after a limit, never the separately-billed API. |
 | `project-state.md` | Master-state read/write contract for `/sync` + `/update-state`. |
 | `handoff-inbox.md` | Carry-forward "baton" contract — per-branch append-only notes; `/update-state` writes, `/sync` reads, `/merge` resolves on exact key. |
 | `vstack-layer.md` | The Vstack skill layer: old freeze superseded, self-contained ports, model-invocation law, moving pieces. |

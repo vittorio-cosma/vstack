@@ -33,7 +33,7 @@ Tell the user the split in a few lines and carry on. Wait for approval only if t
 
 ## 2. Plan all tracks at once
 
-Size the wave with `~/skills/_shared/usage-pacer.md`. Then start one lead per track, **all in one message**
+Size the wave with `~/skills/_shared/usage-pacer.md`: run `python3 ~/skills/bin/usage-wakeup.py status` first. Then start one lead per track, **all in one message**
 (at most 3 open tracks; queue the rest):
 
 ```yaml

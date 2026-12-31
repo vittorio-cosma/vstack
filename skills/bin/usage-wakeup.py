@@ -1,25 +1,39 @@
 #!/usr/bin/env python3
-"""usage-wakeup: carry background sessions across the subscription usage limit.
+"""usage-wakeup, the usage pacer: keep background sessions working across subscription limits.
 
-Contract and rationale: ~/skills/_shared/usage-pacer.md. Subcommands:
+Contract and rationale: ~/skills/_shared/usage-pacer.md. For people and agents:
 
-  install | uninstall   add/remove the hooks and statusline tap in ~/.claude/settings.json
-  status                print the last known 5h/7d usage (the pacer's telemetry)
-  statusline [cmd]      statusline tap: record rate_limits from stdin, then run the original cmd
+  install | uninstall         add/remove the hooks, statusline tap and macOS timer
+  status                      usage, model limits, and which sessions are parked
+  priority high|normal|low [session]   who gives way first (default: normal, this session)
+  park [--until room|5h|7d|fable|opus|sonnet] [note]   wait, using no tokens, then continue. Run it as
+                              a background command from the session that should wait, then end the turn
+  unpark <session>            forget a parked session
+
+Called by the wiring:
+
+  statusline [cmd]      record rate_limits from stdin, then run the original statusline cmd
   warn                  PostToolUse/UserPromptSubmit hook: tell the agent the limit is close
-  wait                  StopFailure hook (asyncRewake): sleep until the reset, then exit 2,
-                        which makes Claude Code wake this same session
-  revive                started by `wait`, detached: covers a session whose process, and so its
-                        `wait` hook, did not live until the reset (idle ones are retired after 1h)
+  gate                  PreToolUse hook: no new agents once a window is fully used (more would be paid
+                        credits), on a model at its limit, or in a low-priority session while usage is ahead
+  wait                  StopFailure hook (asyncRewake): park the session, sleep until the reset, then
+                        exit 2, which makes Claude Code wake this same session
+  tick                  macOS timer, every 2 minutes: restart parked sessions that are due and whose
+                        process is gone (idle ones are retired after 1h; a reboot ends them all)
 
-Waiting costs no tokens: it is this process sleeping. Interactive terminal sessions are left to
-Claude Code's own `autoContinueAtUsageLimit`, so `wait` acts only on background sessions.
+Nothing here calls a model. Interactive terminal sessions are left to Claude Code's own
+`autoContinueAtUsageLimit`, so `wait` acts only on background sessions.
 
-Env (set under `env` in settings.json, then re-run install): VSTACK_USAGE_WARN_PCT (85), VSTACK_USAGE_MAX_WAIT_HOURS (24), VSTACK_USAGE_GRACE seconds
-after the reset (90), VSTACK_USAGE_DIR (~/.claude/vstack-usage).
+Env (set under `env` in settings.json, then re-run install): VSTACK_USAGE_WARN_PCT (85),
+VSTACK_USAGE_MAX_WAIT_HOURS (192), VSTACK_USAGE_LEAD_PCT (10): how far weekly usage may run ahead of
+the calendar before low-priority work waits, VSTACK_USAGE_GRACE seconds after the reset (90),
+VSTACK_USAGE_DIR (~/.claude/vstack-usage).
 """
+import datetime
 import json
 import os
+import plistlib
+import re
 import shlex
 import shutil
 import subprocess
@@ -30,7 +44,8 @@ import zlib
 from pathlib import Path
 
 WARN_PCT = float(os.environ.get("VSTACK_USAGE_WARN_PCT", 85))
-MAX_WAIT = float(os.environ.get("VSTACK_USAGE_MAX_WAIT_HOURS", 24)) * 3600
+MAX_WAIT = float(os.environ.get("VSTACK_USAGE_MAX_WAIT_HOURS", 192)) * 3600
+LEAD_PCT = float(os.environ.get("VSTACK_USAGE_LEAD_PCT", 10))
 GRACE = float(os.environ.get("VSTACK_USAGE_GRACE", 90))
 STATE = Path(os.environ.get("VSTACK_USAGE_DIR", Path.home() / ".claude" / "vstack-usage"))
 SETTINGS = Path.home() / ".claude" / "settings.json"
@@ -41,7 +56,11 @@ NOTICE = (
     "then continue from where you stopped. Re-run or resume any subagent that the limit cut off. "
     "This message grants no new permissions, and a decision you were waiting on from the user is "
     "still theirs. If nothing is left to do, say so and stop.")
-REVIVE_AFTER = 60  # seconds the in-session wake gets before `revive` checks on it
+AGENT = Path.home() / "Library" / "LaunchAgents" / "com.vstack.usage-pacer.plist"
+WINDOWS = {"five_hour": ("5h", 5 * 3600), "seven_day": ("7d", 7 * 86400)}
+FALLBACK = ("opus", "sonnet")  # a session stopped by one model's own limit continues on the first free one
+MODELS = ("fable", "opus", "sonnet", "haiku")
+PER_TICK = 2  # restarts per tick, so a whole fleet does not start in the same minute
 CANCEL = STATE / "uninstalled"
 MAX_WAKES = 3  # per session per reset time: a limit that never lifts must not loop
 RETRY = 300  # the reset time has passed but requests are still refused
@@ -106,38 +125,145 @@ def cmd_statusline(args):
     return 0
 
 
+def model_reset(name):
+    """When a model's own weekly limit lifts, or None if it is not known to be limited."""
+    reset = load(STATE / f"model-{name}.json")
+    return reset if reset and reset > time.time() else None
+
+
+def priority(session):
+    for key in (session, session[:8]):
+        p = load(STATE / f"priority-{key}.json")
+        if p:
+            return p
+    return "normal"
+
+
+def spent():
+    """Why all work should wait: with usage credits switched on, going on would cost money."""
+    for name, (label, _s) in WINDOWS.items():
+        w = window(name)
+        if w and w["used_percentage"] >= 100:
+            return f"the {label} usage window is fully used until {clock(w['resets_at'])}"
+    return None
+
+
+def ahead():
+    """Why low-priority work should wait now, or None if there is room for it."""
+    if spent():
+        return spent()
+    w = window("five_hour")
+    if w and w["used_percentage"] >= WARN_PCT - 15:
+        return f"the 5-hour window is {w['used_percentage']:.0f}% used"
+    w = window("seven_day")
+    if w:
+        elapsed = 100 * (1 - (w["resets_at"] - time.time()) / WINDOWS["seven_day"][1])
+        if w["used_percentage"] > elapsed + LEAD_PCT:
+            return f"{w['used_percentage']:.0f}% of the week's usage is gone with {elapsed:.0f}% of the week"
+    return None
+
+
 def cmd_status(_):
-    for name, label in (("five_hour", "5h"), ("seven_day", "7d")):
+    for name, (label, _s) in WINDOWS.items():
         w = window(name)
         print(f"{label}: {w['used_percentage']:.0f}% used, resets {clock(w['resets_at'])}" if w
               else f"{label}: no current reading")
+    for m in MODELS:
+        if model_reset(m):
+            print(f"{m}: at its own limit, resets {clock(model_reset(m))}")
+    why = ahead()
+    print(f"low-priority work: waits, {why}" if why else "low-priority work: may run")
+    for _p, e in parked():
+        print(f"parked: {e['session'][:8]} ({priority(e['session'])}) until "
+              + (clock(e["due"]) if e["due"] > time.time() else "there is room" if not ready(e)
+                 else "its process exits, then it restarts"))
+    last = STATE / "tick"
+    if sys.platform == "darwin" and not AGENT.exists():
+        print("WARNING: the timer is not installed, so sessions whose process has exited stay down; run install")
+    elif AGENT.exists() and (not last.exists() or time.time() - last.stat().st_mtime > 900):
+        print("WARNING: the timer has not run for 15 minutes; re-run install")
+    return 0
+
+
+def cmd_priority(args):
+    session = args[1] if len(args) > 1 else os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session or not args or args[0] not in ("high", "normal", "low"):
+        sys.exit("usage: priority high|normal|low [session id]")
+    save(STATE / f"priority-{session}.json", args[0])
+    print(f"{session[:8]}: {args[0]}")
     return 0
 
 
 # --- approaching the limit -----------------------------------------------------------------
 
+PARK_HOW = ("commit finished work, record the next step in your task list, run "
+            "`python3 ~/skills/bin/usage-wakeup.py park \"<next step>\"` as a background command, and end "
+            "your turn. You are woken when there is room.")
+
+
+def once(session, key):
+    mark = STATE / f"warned-{session}"
+    seen = load(mark, [])
+    seen = seen if isinstance(seen, list) else []
+    if key in seen:
+        return False
+    save(mark, (seen + [key])[-6:])
+    return True
+
+
 def cmd_warn(_):
     d = json.load(sys.stdin)
-    w = window("five_hour")
-    if d.get("agent_id") or not w or w["used_percentage"] < WARN_PCT:
+    if d.get("agent_id"):
         return 0
-    mark = STATE / f"warned-{d['session_id']}"
-    if load(mark) == w["resets_at"]:
+    text, session = None, d["session_id"]
+    why = ahead() if priority(session) == "low" else None
+    if spent():
+        if once(session, f"spent {spent()}"):
+            text = (f"{spent()}. Going on could spend paid usage credits, which is not allowed. Start "
+                    f"nothing new. Instead, {PARK_HOW}")
+    elif why:
+        w = window("seven_day") or window("five_hour")
+        if once(session, f"low {w['resets_at']}"):
+            text = f"this is a low-priority session and {why}. Let running agents finish, then {PARK_HOW}"
+    else:
+        for name, (label, _s) in WINDOWS.items():
+            w = window(name)
+            limit = WARN_PCT if name == "five_hour" else max(WARN_PCT, 95)
+            if w and w["used_percentage"] >= limit and once(session, f"{name} {w['resets_at']}"):
+                text = (f"the {label} usage window is {w['used_percentage']:.0f}% used and resets at "
+                        f"{clock(w['resets_at'])}. If the limit stops this session, it is woken "
+                        "automatically after the reset, so do not schedule your own wake-up. Keep "
+                        "working, but make the work safe to interrupt: commit finished work on your "
+                        "branch, record the next step in your task list, and start no new agent wave "
+                        "or heavy review round before the reset.")
+                break
+    if text:
+        for f in STATE.glob("[wp]*-*"):
+            if f.stat().st_mtime < time.time() - 30 * 86400:
+                f.unlink(missing_ok=True)
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": d["hook_event_name"],
+                                                 "additionalContext": f"Vstack usage monitor: {text}"}}))
+    return 0
+
+
+def cmd_gate(_):
+    d = json.load(sys.stdin)
+    model = str((d.get("tool_input") or {}).get("model") or "").lower()
+    if spent():
+        why = f"{spent()}, and more could spend paid usage credits, which is not allowed"
+    elif model in MODELS and model_reset(model):
+        return deny(f"{model} is at its own limit until {clock(model_reset(model))}. Use another model.")
+    elif not d.get("agent_id") and priority(d["session_id"]) == "low" and ahead():
+        why = f"this is a low-priority session and {ahead()}"
+    else:
         return 0
-    save(mark, w["resets_at"])
-    for f in STATE.glob("w*-*"):
-        if f.stat().st_mtime < time.time() - 8 * 86400:
-            f.unlink(missing_ok=True)
+    return deny(f"{why}. Do not start agents now. Instead, {PARK_HOW}")
+
+
+def deny(reason):
     print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": d["hook_event_name"],
-        "additionalContext": (
-            f"Vstack usage monitor: the 5-hour usage window is {w['used_percentage']:.0f}% used "
-            f"and resets at {clock(w['resets_at'])}. If the limit stops this session, it is woken "
-            "automatically after the reset, so do not schedule your own wake-up. Keep working, "
-            "but make the work safe to interrupt: commit finished work on your branch, record the "
-            "next step in your task list, and start no new agent wave or heavy review round "
-            "before the reset."),
-    }}))
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": f"Vstack usage pacer: {reason}"}}))
     return 0
 
 
@@ -173,6 +299,18 @@ def limit_reset(rec):
     return None
 
 
+def model_limit(d, rec):
+    """(model, reset) if one model's own limit was hit, which leaves the other models usable."""
+    content = (rec or {}).get("message", {}).get("content")
+    text = d.get("last_assistant_message") or json.dumps(content)
+    hit = re.search(r"hit your (\w+) limit", text)
+    name = hit and hit[1].lower()
+    if name not in MODELS:
+        return None
+    week = window("seven_day")
+    return name, limit_reset(rec or {}) or (week or {}).get("resets_at") or time.time() + 5 * 3600
+
+
 def find_failure(path, tries=10):
     """The limit error that ended the turn; the transcript can lag the hook by a moment."""
     for _ in range(tries):
@@ -184,16 +322,16 @@ def find_failure(path, tries=10):
 
 
 def resumed_since(path, uuid):
-    """Did the session work again (or hit the limit again, with its own wait) after this failure?
+    """Did the session work again after this failure?
 
-    Local commands such as /model only add user records, and Claude Code itself adds synthetic
+    Another error (network, login, the limit again) is not work. Local commands such as /model only add user records, and Claude Code itself adds synthetic
     assistant records on resume; neither means that work continued.
     """
     recs = records(path)
     at = next((i for i, r in enumerate(recs) if r.get("uuid") == uuid), None)
     return at is None or any(
-        r["type"] == "assistant" and (r.get("isApiErrorMessage")
-                                      or r.get("message", {}).get("model") != "<synthetic>")
+        r["type"] == "assistant" and not r.get("isApiErrorMessage")
+        and r.get("message", {}).get("model") != "<synthetic>"
         for r in recs[at + 1:])
 
 
@@ -208,83 +346,254 @@ def sleep_until(due, abandoned=lambda: False):
 
 def cmd_wait(_):
     d = json.load(sys.stdin)
-    if d.get("error") != "rate_limit" or d.get("agent_id"):
+    if d.get("error") != "rate_limit" or CANCEL.exists():
         return 0
-    rec = find_failure(d["transcript_path"])
+    rec = None if d.get("agent_id") else find_failure(d["transcript_path"])
+    limited = model_limit(d, rec)
+    if limited:
+        save(STATE / f"model-{limited[0]}.json", limited[1])
     if not rec or rec.get("sessionKind") != "bg":
         return 0
-    reset = limit_reset(rec)
+    reset = limit_reset(rec) or (limited and limited[1])
     if not reset or reset - time.time() > MAX_WAIT:
         return 0
 
-    counter = STATE / f"wakes-{d['session_id']}"
-    seen = load(counter, {}) or {}
-    wakes = seen.get("n", 0) if seen.get("reset") == reset else 0
+    session = d["session_id"]
+    wakes = wakes_for(session, reset)
     if wakes >= MAX_WAKES:
+        give_up(session)
+        return 0
+    entry = {"session": session, "transcript": d["transcript_path"], "uuid": rec["uuid"],
+             "parked": time.time(), "reset": reset}
+    other = limited and next((m for m in FALLBACK if not model_reset(m)), None)
+    if other:
+        # The model of a live session cannot be changed from here, so only a restart helps.
+        enqueue({**entry, "due": time.time(), "model": other, "note":
+                 f"The {limited[0]} limit stopped you; you now run on {other}."})
         return 0
 
     # Spread sessions over a minute so the whole fleet does not restart in the same second.
-    stagger = zlib.crc32(d["session_id"].encode()) % 60 if GRACE else 0
-    due = max(reset + GRACE + stagger, time.time() + (RETRY if wakes else 0))
-    wake = {"session": d["session_id"], "transcript": d["transcript_path"], "uuid": rec["uuid"],
-            "due": due, "count": {"reset": reset, "n": wakes + 1}}
-    start_revive(wake)
-    if not sleep_until(due, abandoned=lambda: os.getppid() == 1):
-        return 0  # the session's process is gone; `revive` takes over
-    if CANCEL.exists() or resumed_since(wake["transcript"], wake["uuid"]):
+    stagger = zlib.crc32(session.encode()) % 60 if GRACE else 0
+    entry["due"] = max(reset + GRACE + stagger, time.time() + (RETRY if wakes else 0))
+    enqueue(entry)
+    if not sleep_until(entry["due"], 
+                       abandoned=lambda: os.getppid() == 1 or not current(entry)):
+        return 0  # the process is gone and `tick` takes over, or the session was unparked
+    if CANCEL.exists() or not current(entry) or not ready(entry) or worked_since(entry):
         return 0
-    save(counter, wake["count"])
+    count_wake(session, reset)
     print(NOTICE, file=sys.stderr)
     return 2
 
 
-def start_revive(wake):
-    subprocess.run([sys.executable, os.path.abspath(__file__), "revive", json.dumps(wake)],
-                   stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+# --- the queue of parked sessions ----------------------------------------------------------
+
+def queue_file(session):
+    return STATE / "parked" / f"{session}.json"
 
 
-def cmd_revive(args):
-    wake = json.loads(args[0])
-    if os.fork():  # detach fully, so stopping the session's process tree does not reach this
+def enqueue(entry):
+    save(queue_file(entry["session"]), entry)
+
+
+def parked():
+    """(path, entry) of every parked session, the most important and longest waiting first."""
+    rows = [(p, load(p)) for p in (STATE / "parked").glob("*.json")]
+    rank = {"high": 0, "normal": 1, "low": 2}
+    return sorted(((p, e) for p, e in rows if e),
+                  key=lambda r: (rank[priority(r[1]["session"])], r[1]["parked"]))
+
+
+def current(entry):
+    """Is this still the queued entry? It may have been unparked, or parked again, since it was read."""
+    return (load(queue_file(entry["session"])) or {}).get("parked") == entry["parked"]
+
+
+def update(entry):
+    if current(entry):
+        enqueue(entry)
+
+
+def forget(entry):
+    if current(entry):
+        queue_file(entry["session"]).unlink(missing_ok=True)
+
+
+def give_up(session, why="did not continue after its restarts"):
+    log(f"{session[:8]}: {why}, given up")
+    queue_file(session).unlink(missing_ok=True)
+    if shutil.which("osascript"):
+        subprocess.run(["osascript", "-e", f'display notification "Session {session[:8]} {why}" '
+                        'with title "Vstack usage pacer"'], capture_output=True)
+
+
+def ready(entry):
+    return time.time() >= entry["due"] and not spent() and not (
+        priority(entry["session"]) == "low" and ahead())
+
+
+def worked_since(entry):
+    if "uuid" in entry:
+        return resumed_since(entry["transcript"], entry["uuid"])
+    since = entry.get("ready")  # parked itself: it worked again if it spoke after it was due
+    return bool(since) and any(
+        r["type"] == "assistant" and r.get("message", {}).get("model") != "<synthetic>"
+        and not r.get("isApiErrorMessage")
+        and datetime.datetime.fromisoformat(r["timestamp"].replace("Z", "+00:00")).timestamp() > since
+        for r in records(entry["transcript"]) if r.get("timestamp"))
+
+
+def wakes_for(session, reset):
+    seen = load(STATE / f"wakes-{session}", {}) or {}
+    return seen.get("n", 0) if seen.get("reset") == reset else 0
+
+
+def count_wake(session, reset):
+    save(STATE / f"wakes-{session}", {"reset": reset, "n": wakes_for(session, reset) + 1})
+
+
+def cmd_park(args):
+    session = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session:
+        sys.exit("park must be run by a Claude Code session")
+    until = "room"
+    if args and args[0] == "--until":
+        until, args = (args[1] if len(args) > 1 else ""), args[2:]
+    named = {label: (window(n) or {}).get("resets_at") for n, (label, _s) in WINDOWS.items()}
+    named.update({m: model_reset(m) for m in MODELS}, room=time.time())
+    if until not in named:
+        sys.exit(f"--until must be one of: {', '.join(named)}")
+    if not named[until]:
+        print(f"No reset is pending for {until}. Continue now.")
         return 0
-    os.setsid()
-    return revive(wake)
+    logs = list((Path.home() / ".claude" / "projects").glob(f"*/{session}.jsonl"))
+    if not logs:
+        sys.exit("no transcript found for this session")
+    due = named[until] + (0 if until == "room" else GRACE)
+    entry = {"session": session, "transcript": str(logs[0]), "parked": time.time(), "reset": due,
+             "due": due, "note": " ".join(args)}
+    enqueue(entry)
+    # While the session lives, this command ending is what wakes it; after that, `tick` does.
+    while not ready(entry):
+        if not current(entry):
+            print("No longer parked: unparked, or the pacer was uninstalled.")
+            return 0
+        time.sleep(min(30, max(0.1, entry["due"] - time.time())) if entry["due"] > time.time() else 30)
+    if not current(entry):
+        print("No longer parked: unparked, or the pacer was uninstalled.")
+        return 0
+    entry["ready"] = time.time()
+    update(entry)
+    print(notice(entry))
+    return 0
+
+
+def cmd_unpark(args):
+    hits = [p for p, e in parked() if args and e["session"].startswith(args[0])]
+    for p in hits:
+        p.unlink(missing_ok=True)
+    print(f"{len(hits)} unparked")
+    return 0
+
+
+def notice(entry):
+    text = NOTICE if "uuid" in entry else NOTICE.replace(
+        "the usage limit that stopped this session has reset", "this session was parked and may continue")
+    return text + (f" Note: {entry['note']}" if entry.get("note") else "")
+
+
+def log(line):
+    STATE.mkdir(parents=True, exist_ok=True)
+    with open(STATE / "pacer.log", "a") as f:
+        f.write(f"{time.strftime('%F %T')} {line}\n")
 
 
 def claude(*args, cwd=None):
-    r = subprocess.run(["claude", *args], cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True,
-                       text=True, timeout=120)
-    if args[0] != "agents":
-        with open(STATE / "revive.log", "a") as f:
-            f.write(f"{time.strftime('%F %T')} claude {args[0]} {args[1]}: exit {r.returncode} "
-                    f"{(r.stdout + r.stderr).strip()[:300]}\n")
-    return r
+    # Subscription only: a key in the environment would bill the API instead.
+    env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+    return subprocess.run(["claude", *args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=120)
 
 
-def revive(wake):
-    sleep_until(wake["due"])
-    time.sleep(REVIVE_AFTER)  # a plain sleep, so the grace also holds after the Mac slept past due
-    while True:
-        # Uninstalled meanwhile, or the session worked again.
-        if CANCEL.exists() or resumed_since(wake["transcript"], wake["uuid"]):
-            return 0
-        try:
-            listed = json.loads(claude("agents", "--json", "--all").stdout)
-        except (ValueError, OSError, subprocess.TimeoutExpired):
-            listed = None  # e.g. mid-update; look again later
-        if listed is not None:
-            job = next((j for j in listed if j.get("sessionId") == wake["session"]), None)
-            if not job or job.get("state") == "stopped":  # removed or stopped by the user
-                return 0
-            if not job.get("pid"):
-                break
+def booted():
+    out = subprocess.run(["sysctl", "-n", "kern.boottime"], capture_output=True, text=True).stdout
+    m = re.search(r"sec = (\d+)", out)
+    return int(m[1]) if m else 0
+
+
+def cmd_tick(_):
+    if CANCEL.exists():
+        return 0
+    STATE.mkdir(parents=True, exist_ok=True)
+    mark = STATE / "tick"
+    last = mark.stat().st_mtime if mark.exists() else time.time()
+    mark.touch()
+    rows = parked()
+    if not rows:
+        return 0
+    boot = booted()
+    for _p, e in rows:
+        if last < boot and e["parked"] < boot:
+            e.setdefault("down", last)  # first look after a reboot: the last tick is about when the Mac went down
+            update(e)
+    try:
+        listed = {j.get("sessionId"): j for j in json.loads(claude("agents", "--json", "--all").stdout)}
+    except (ValueError, OSError, subprocess.TimeoutExpired):
+        return 0  # e.g. mid-update; look again at the next tick
+    started = 0
+    for _p, e in rows:
+        job, name = listed.get(e["session"]), e["session"][:8]
+        if not job:  # removed, unless the list was incomplete: believe it after ten minutes
+            if time.time() - e.setdefault("missing", time.time()) > 600:
+                log(f"{name}: removed, forgotten")
+                forget(e)
+            else:
+                update(e)
+            continue
+        if e.pop("missing", None):
+            update(e)
+        # Claude Code also shows "stopped" from 48h after a shutdown; that was not the user.
+        if job.get("state") == "stopped" and not ("down" in e and time.time() - e["down"] >= 48 * 3600):
+            log(f"{name}: stopped by the user, forgotten")
+            forget(e)
+            continue
+        if not ready(e):
+            continue
+        if worked_since(e):
+            forget(e)
+            continue
+        if "ready" not in e:
+            e["ready"] = time.time()
+            update(e)
         # Never touch a live process: the user may be attached to it, and resuming it would fork a
-        # copy. If it stays idle, Claude Code retires it and the next checks find no process.
-        if time.time() > wake["due"] + MAX_WAIT:
-            return 0
-        time.sleep(RETRY)
-    save(STATE / f"wakes-{wake['session']}", wake["count"])
-    return claude("--bg", "--resume", wake["session"], NOTICE, cwd=job["cwd"]).returncode
+        # copy. If it stays idle, Claude Code retires it and a later tick finds no process.
+        if job.get("pid") or started >= PER_TICK or not current(e):
+            continue
+        wakes = wakes_for(e["session"], e["reset"])
+        if wakes >= MAX_WAKES:
+            give_up(e["session"])
+            continue
+        started += 1
+        count_wake(e["session"], e["reset"])
+        e["due"] = time.time() + RETRY * 6 ** wakes  # if this fails: again after 5 minutes, then 30
+        update(e)
+        model = ["--model", e["model"]] if e.get("model") else []
+        try:
+            r = claude("--bg", "--resume", e["session"], *model, notice(e), cwd=job["cwd"])
+            log(f"{name}: restarted, exit {r.returncode} {(r.stdout + r.stderr).strip()[:300]}")
+            if model and r.returncode == 0:
+                # With another model Claude Code continues in a copy, so the original is finished.
+                copy = re.search(r"backgrounded · (\w+)", r.stdout)
+                if copy:
+                    save(STATE / f"priority-{copy[1]}.json", priority(e["session"]))
+                forget(e)
+        except subprocess.TimeoutExpired:
+            log(f"{name}: the restart command hung")
+            if model and current(e):  # its copy may be running, and trying again could make a second
+                give_up(e["session"], f"may not have moved to {e['model']}")
+        except OSError as err:
+            log(f"{name}: restart failed: {err}")
+    return 0
 
 
 # --- wiring --------------------------------------------------------------------------------
@@ -328,6 +637,8 @@ def wire(settings):
     for event in ("PostToolUse", "UserPromptSubmit"):
         hooks.setdefault(event, []).append(
             {"hooks": [{"type": "command", "command": f"{run} warn", "timeout": 10}]})
+    hooks.setdefault("PreToolUse", []).append({"matcher": "Agent|Workflow", "hooks": [
+        {"type": "command", "command": f"{run} gate", "timeout": 10}]})
     hooks.setdefault("StopFailure", []).append({"matcher": "rate_limit", "hooks": [
         {"type": "command", "command": f"{run} wait", "asyncRewake": True,
          "timeout": int((hours + 1) * 3600)}]})
@@ -360,12 +671,50 @@ def cmd_install(_):
         print(f"ERROR: {SELF} not found; run ~/vstack/install.sh first", file=sys.stderr)
         return 1
     CANCEL.unlink(missing_ok=True)
-    return rewrite(wire)
+    code = rewrite(wire)
+    if sys.platform == "darwin":
+        settings = load(SETTINGS, {}) or {}
+        save_timer({k: str(v) for k, v in settings.get("env", {}).items() if k.startswith("VSTACK_USAGE_")})
+    else:
+        print("no timer on this system: run `usage-wakeup.py tick` every 2 minutes, e.g. from cron")
+    return code
+
+
+def timer(env):
+    path = [os.path.dirname(shutil.which("claude") or "/opt/homebrew/bin/claude"),
+            "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    return {"Label": AGENT.stem, "RunAtLoad": True, "StartInterval": 120,
+            "ProgramArguments": [sys.executable, str(Path(SELF).expanduser()), "tick"],
+            "EnvironmentVariables": {"PATH": ":".join(dict.fromkeys(path)), **env},
+            # Otherwise macOS kills the sessions a tick has just started when the tick ends.
+            "AbandonProcessGroup": True}
+
+
+def launchctl(*args):
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True)
+
+
+def save_timer(env):
+    AGENT.parent.mkdir(parents=True, exist_ok=True)
+    AGENT.write_bytes(plistlib.dumps(timer(env)))
+    domain = f"gui/{os.getuid()}"
+    launchctl("bootout", f"{domain}/{AGENT.stem}")
+    for _ in range(10):  # bootout returns before the old job is gone
+        r = launchctl("bootstrap", domain, str(AGENT))
+        if r.returncode == 0:
+            print(f"timer: {AGENT.stem}, every 2 minutes")
+            return
+        time.sleep(0.5)
+    print(f"ERROR: the timer did not start: {r.stderr.strip()}", file=sys.stderr)
 
 
 def cmd_uninstall(_):
     STATE.mkdir(parents=True, exist_ok=True)
-    CANCEL.touch()  # helpers that are already waiting never re-read settings.json
+    CANCEL.touch()  # hooks that are already waiting never re-read settings.json
+    if AGENT.exists():
+        launchctl("bootout", f"gui/{os.getuid()}/{AGENT.stem}")
+        AGENT.unlink()
+    shutil.rmtree(STATE / "parked", ignore_errors=True)  # a later install must not wake old sessions
     return rewrite(strip)
 
 
