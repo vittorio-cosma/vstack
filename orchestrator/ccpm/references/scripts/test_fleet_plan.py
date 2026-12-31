@@ -128,7 +128,7 @@ class Fleet(unittest.TestCase):
                            ("src/a*", "src", True), ("./x", "x", True), ("**", "x", True), ("src/App.ts", "src/app.ts", True),
                            (".", "src/x", True), ("src//x", "src/x", True), ("app/[id]/a.ts", "app/b.ts", False),
                            ("app/[id]/a.ts", "app/[id]/a.ts", True), ("src/x[ab].ts", "src/xa.ts", True),
-                           ("src/[ab]*.ts", "src/a.ts", True), ("src/[ab].ts", "src/a.ts", True),
+                           ("src/[ab]*.ts", "src/a.ts", True), ("pages/[id].tsx", "pages/about.tsx", False),
                            ("app/[[...s]]/a", "app/b", False), ("app/[id]/*", "app/b", False)):
             self.assertEqual(fp.overlap(a, b), want, (a, b))
             self.assertEqual(fp.overlap(b, a), want, (b, a))

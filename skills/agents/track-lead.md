@@ -88,10 +88,12 @@ read them.
    - Resolve a conflict yourself when keeping both sides' additions is the whole resolution, such as two entries
      in one registry line. Otherwise, and for any code conflict in a T2 track, send it to the worker that wrote
      your side.
-   - `/merge` needs the reviews to hold on the new head. Have every reviewer that passed the PR check the
-     merge only, and give its verdict on the new SHA. Replace one that runs on the model that resolved a
+   - `/merge` needs the reviews to hold on the new head. Have every reviewer that passed the PR check
+     everything added since the SHA it passed, apart from what the default branch brought in: the conflict
+     resolutions and any other commit, such as a fix for a gate the merge broke. Its verdict is on the new
+     SHA. Replace one that runs on the model that resolved a
      conflict (yours, if you did).
-   - Post a new gate record, naming the SHA of each full review and of its check of the merge, and return `TRACK_READY` again.
+   - Post a new gate record, naming the SHA of each full review and of the later check, and return `TRACK_READY` again.
 
 ```text
 TRACK_READY

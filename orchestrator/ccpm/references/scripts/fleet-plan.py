@@ -18,7 +18,7 @@ DONE = {"closed", "completed", "done"}
 RUNNING = {"in-progress", "in_progress"}
 ARCHIVES = {"archived", "archive"}
 GLOB = re.compile(r"[*?{\[]")
-ROUTE = re.compile(r"(?<![^/])(\[\[\.\.\.[\w-]+\]\]|\[(\.\.\.)?[\w-]+\])(?![^/])")  # app/[id], app/[[...slug]]
+ROUTE = re.compile(r"(?<![^/])(\[\[\.\.\.[\w-]+\]\]|\[(\.\.\.)?[\w-]+\])(?=/|$|\.\w+$)")  # app/[id], [[...slug]], [id].tsx
 MIGRATION = re.compile(r"(^|/)migrat(e|ions?)(/|$)|\.sql$", re.I)
 
 

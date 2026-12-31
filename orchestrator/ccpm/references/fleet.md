@@ -85,7 +85,8 @@ track with migrations its own timestamp prefix.
 You, not the leads, do the steps that touch shared state, one epic at a time. For each epic that can start
 now, meaning every epic in its `depends_on_epics` has landed:
 
-1. Sync it to GitHub (`sync.md`), leaving out its worktree step (step 5): the next step here does that.
+1. Sync it to GitHub (`sync.md`), but in its step 5 leave out the `git worktree add` line: the next step
+   here does that.
 2. Create its worktree from the fetched default branch, **locked**. `/merge` cleans up other worktrees that have
    no commits yet, and a track that has just started looks like one of those. The lock prevents that.
 
