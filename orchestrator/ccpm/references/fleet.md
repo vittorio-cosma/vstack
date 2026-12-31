@@ -86,7 +86,7 @@ Only if the main checkout's `.claude/roadmap.json` has a `plan`; otherwise skip 
 `Roadmap slice: none`. You do it, not the leads: they would pick the same numbers.
 
 1. Read the roadmap file on the fetched default branch and in every open PR that changes it (`gh pr list
-   --json number,title,files`). Numbers in either are taken. A track that is already a slice there keeps that number.
+   --limit 200 --json number,title,files`). Numbers in either are taken. A track that is already a slice there keeps that number.
 2. Give every other track, queued and waiting ones too, its own phase with one slice, because a track is one
    PR. Take the next free phase numbers, in launch order, in the format of `~/skills/_shared/phased-plan.md`:
 
@@ -109,7 +109,7 @@ start the tracks and report what is left.
 
 Once tracks are building, any new commit on the default branch makes every open track repeat its gate (step 6).
 So open later roadmap changes as a PR at once, which reserves the numbers, but land it only after the last
-open track has landed. That covers a first roadmap PR that was delayed, a track added later (next free
+open track has landed, then publish as in step 3. That covers a first roadmap PR that was delayed, a track added later (next free
 number, same way) and a dropped track (remove its phase, close its PR, never reuse its number).
 
 ## 5. Build
