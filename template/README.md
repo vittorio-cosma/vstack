@@ -54,7 +54,7 @@ and prints the three manual follow-ups it cannot safely do for you:
   different models** + cross-model consensus + a **verify-on-refresh** task registered before merge.
 
 A reviewer **never** runs on the producer's model; T2 keeps a heavy-tier floor; the orchestrator runs on
-the highest available model. Scope is **intent, not just path** — higher tier wins. Canonical plan:
+Opus or Sonnet. Scope is **intent, not just path** — higher tier wins. Canonical plan:
 `~/vstack/docs/architecture.md` (reference it; do not copy it into the project).
 
 ## Keeping the template current

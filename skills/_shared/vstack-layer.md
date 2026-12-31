@@ -19,8 +19,8 @@ The operating system for this skill tree is now **Vstack**:
 - **AI model IDs** → [`~/skills/_shared/models.md`](models.md) — live policy owned by the
   model-policy agent; read it fresh each run, never assume a static assignment. `skills-lint`
   validates agent pins against it. Invariants that never move: a reviewer never runs on the
-  producer's model; T2 keeps a heavy-tier floor; the orchestrator runs on the highest available
-  model; NEVER the separately-billed Anthropic API — subscription compute only.
+  producer's model; T2 keeps a heavy-tier floor; the orchestrator runs on Opus or
+  Sonnet; NEVER the separately-billed Anthropic API — subscription compute only.
 - **External tool / API versions** — update at their call sites; they are data, not workflow.
 
 ## Upstream sources and local state
