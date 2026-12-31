@@ -421,14 +421,15 @@ def forget(entry):
 
 def give_up(session, why="did not continue after its restarts"):
     log(f"{session[:8]}: {why}, given up")
-    subprocess.run(["osascript", "-e", f'display notification "Session {session[:8]} {why}" '
-                    'with title "Vstack usage pacer"'], capture_output=True)
     queue_file(session).unlink(missing_ok=True)
+    if shutil.which("osascript"):
+        subprocess.run(["osascript", "-e", f'display notification "Session {session[:8]} {why}" '
+                        'with title "Vstack usage pacer"'], capture_output=True)
 
 
 def ready(entry):
     return time.time() >= entry["due"] and not spent() and not (
-        (entry.get("room") or priority(entry["session"]) == "low") and ahead())
+        priority(entry["session"]) == "low" and ahead())
 
 
 def worked_since(entry):
@@ -470,7 +471,7 @@ def cmd_park(args):
         sys.exit("no transcript found for this session")
     due = named[until] + (0 if until == "room" else GRACE)
     entry = {"session": session, "transcript": str(logs[0]), "parked": time.time(), "reset": due,
-             "due": due, "room": until == "room", "note": " ".join(args)}
+             "due": due, "note": " ".join(args)}
     enqueue(entry)
     # While the session lives, this command ending is what wakes it; after that, `tick` does.
     while not ready(entry):
@@ -478,6 +479,9 @@ def cmd_park(args):
             print("No longer parked: unparked, or the pacer was uninstalled.")
             return 0
         time.sleep(min(30, max(0.1, entry["due"] - time.time())) if entry["due"] > time.time() else 30)
+    if not current(entry):
+        print("No longer parked: unparked, or the pacer was uninstalled.")
+        return 0
     entry["ready"] = time.time()
     update(entry)
     print(notice(entry))
@@ -530,7 +534,7 @@ def cmd_tick(_):
     boot = booted()
     for _p, e in rows:
         if last < boot and e["parked"] < boot:
-            e["down"] = last  # first look after a reboot: the last tick is about when the Mac went down
+            e.setdefault("down", last)  # first look after a reboot: the last tick is about when the Mac went down
             update(e)
     try:
         listed = {j.get("sessionId"): j for j in json.loads(claude("agents", "--json", "--all").stdout)}

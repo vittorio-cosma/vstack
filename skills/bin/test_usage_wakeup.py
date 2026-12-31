@@ -232,6 +232,14 @@ class Tick(Failures):
         self.reboot(50)
         self.assertEqual(len(self.tick({"state": "stopped"})), 1)
 
+    def test_second_reboot_keeps_the_first_shutdown_time(self):
+        self.reboot(50)
+        self.limits(100)
+        self.tick({"state": "stopped"})
+        uw.os.utime(uw.STATE / "tick", (time.time() - 60,) * 2)
+        self.assertEqual(self.tick({"state": "stopped"}), [])
+        self.assertEqual(len(uw.parked()), 1)
+
     def test_stopped_by_the_user_after_a_reboot_stays_stopped(self):
         self.reboot(1)
         self.assertEqual(self.tick({"state": "stopped"}), [])
@@ -348,6 +356,14 @@ class Pace(Base):
         call["hook_event_name"] = "PostToolUse"
         self.assertIn("credits", self.run_cmd(uw.cmd_warn, call)[1])
         self.assertEqual(self.run_cmd(uw.cmd_warn, call)[1], "")
+
+    def test_normal_session_parked_for_room_ignores_the_calendar(self):
+        self.week(50, 5.6)
+        entry = {"session": "s", "due": 0, "parked": 0}
+        self.assertTrue(uw.ahead())
+        self.assertTrue(uw.ready(entry))
+        uw.save(uw.STATE / "priority-s.json", "low")
+        self.assertFalse(uw.ready(entry))
 
     def test_no_agents_on_a_limited_model(self):
         uw.save(uw.STATE / "model-fable.json", time.time() + 99)

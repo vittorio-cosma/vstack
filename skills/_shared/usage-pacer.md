@@ -96,6 +96,9 @@ as a background command, then end the turn:
 python3 ~/skills/bin/usage-wakeup.py park [--until room|5h|7d|fable|opus|sonnet] "<next step>"
 ```
 
+`room`, the default, means until a session of this priority may work: for `low`, until usage is no longer ahead;
+for the others, until no window is fully used.
+
 An agent that sees a warning does not schedule its own wake-up as well; that would resume it twice.
 
 **What it does not do:**
