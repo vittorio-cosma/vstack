@@ -42,6 +42,7 @@ python3 references/scripts/roadmap-publish.py publish    # first publish
 bash references/scripts/roadmap.sh                       # print it in the terminal; /sync opens with it
 ```
 Epics synced as GitHub issues appear on the chart only if the plan file lists their work as phases.
+For parallel tracks the orchestrator adds those phases (`fleet.md`, step 4).
 
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
 (`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged

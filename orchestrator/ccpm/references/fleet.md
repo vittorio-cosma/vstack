@@ -80,7 +80,39 @@ Send plan changes back to the lead that owns the files, then re-run until it exi
 cannot show: two tracks changing the same behaviour, or one using an API another is renaming. Give each
 track with migrations its own timestamp prefix.
 
-## 4. Build
+## 4. Put the tracks on the roadmap
+
+Only if the main checkout's `.claude/roadmap.json` has a `plan`; otherwise skip this step and pass
+`Roadmap slice: none`. You do it, not the leads: they would pick the same numbers.
+
+1. Read the roadmap file on the fetched default branch and in every open PR that changes it (`gh pr list
+   --limit 200 --json number,title,files`). Numbers in either are taken. A track that is already a slice there keeps that number.
+2. Give every other track, queued and waiting ones too, its own phase with one slice, because a track is one
+   PR. Take the next free phase numbers, in launch order, in the format of `~/skills/_shared/phased-plan.md`:
+
+   ```markdown
+   ## Phase 7: Invoice import
+   - 7.1 (T1). Users can import invoices from a CSV file.
+   ```
+
+   Record it as `roadmap_slice: 7.1` in the track's `epic.md` frontmatter, so a resumed run reuses it.
+
+3. Add them all in **one** docs-only PR (or commit, if the repo allows that on its default branch). Its title
+   names no slice. Land it under the repo's own merge rules before any track starts, then publish:
+
+   ```bash
+   python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish
+   ```
+
+Never hold up the build for the chart. If the PR cannot be merged yet or publishing fails, keep the numbers,
+start the tracks and report what is left.
+
+Once tracks are building, any new commit on the default branch makes every open track repeat its gate (step 6).
+So open later roadmap changes as a PR at once, which reserves the numbers, but land it only after the last
+open track has landed, then publish as in step 3. That covers a first roadmap PR that was delayed, a track added later (next free
+number, same way) and a dropped track (remove its phase, close its PR, never reuse its number).
+
+## 5. Build
 
 You, not the leads, do the steps that touch shared state, one epic at a time. For each epic that can start
 now, meaning every epic in its `depends_on_epics` has landed:
@@ -103,6 +135,7 @@ without the code it needs. Then start the leads of these epics in one message, w
 PHASE: build
 Worktree: <absolute path>      Branch: epic/<epic>
 Worker budget: <n>             Migration prefix: <prefix or none>
+Roadmap slice: <7.1 or none>
 ```
 
 Budgets across open tracks add up to at most `<N>` from step 3. Reviewers count. When a track finishes,
@@ -110,7 +143,7 @@ hand its budget to the others or start a queued track.
 
 Continue a lead you already have with `SendMessage` rather than starting a new one; it knows its plan.
 
-## 5. Land one at a time
+## 6. Land one at a time
 
 A lead returns `TRACK_READY` with a PR that has passed its tier's reviews and gate. Then:
 
