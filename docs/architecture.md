@@ -62,6 +62,9 @@ created by `install.sh`.
 │   single human interface · PRD → epic → tasks · routing · task-weight  │
 │   classification · roadmap/gantt + TLDRs · usage pacing · QA decisions │
 ├────────────────────────────────────────────────────────────────────────┤
+│ TRACK LEADS (only when several tracks run at once)    model: HEAVY     │
+│   one sub-orchestrator per track: plans its epic, runs its L2 and L3   │
+├────────────────────────────────────────────────────────────────────────┤
 │ meta-agents (report to L0):                                            │
 │   model-policy agent · learning agent                                  │
 ├────────────────────────────────────────────────────────────────────────┤
@@ -82,6 +85,7 @@ created by `install.sh`.
 | Layer | Role | Model rule |
 | --- | --- | --- |
 | L0 orchestrator | Decomposition, routing, pacing, reporting | **Opus or Sonnet**; Fable is called in for single hard questions |
+| Track leads | Plan and run one track each, up to a merge-ready PR | heavy tier |
 | Meta | model-policy agent, learning agent | mid tier; the policy agent may self-escalate for analyses |
 | L2 workers | implementation, docs, mechanical work | **Cheapest that truly solves the task**, escalate on failure; money-path implementation is pinned to the heavy tier |
 | L3 reviewers | adversarial validation, triage, cross-checks | **Never the producer's model** |
@@ -97,6 +101,10 @@ orchestration spine, not a sidecar:
 
 - **Work decomposition:** "I want to build X" → PRD (`.claude/prds/`) → technical epic → task
   files → GitHub epic issue + sub-issues (`gh-sub-issue` extension) → parallel agents launched.
+- **Several tasks at once:** L0 splits the request into tracks and starts one `track-lead` per track, all
+  planning at the same time. `fleet-plan.py` then compares the plans and prints launch waves, and L0
+  settles any clash before code is written. Leads run their own workers and reviewers; L0 keeps the user,
+  the shared budget and the merges, which happen one at a time. Contract: `ccpm/references/fleet.md`.
 - **Our pipeline replaces CCPM's generic finish step:** a worker implements in its worktree,
   pushes a PR, the L3 review rounds run, and the **agent merges through the gate** (see Merge
   authority). `/plan` reviews, the QA chain, and `/update-state` reconciliation are task-lifecycle
@@ -246,7 +254,8 @@ project's gate lints, never vendored into components.
 
 ## Parallelism & isolation (hard requirement)
 
-- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`.
+- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`. In a fleet the
+  unit is the track: its workers share one worktree, branch and PR, and never edit the same files at once.
 - Branch names unique per task; never share a branch between agents or sessions.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
@@ -316,8 +325,8 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 ## Daily flow
 
 1. **`/sync`** → the gantt/roadmap + status TLDR.
-2. Talk to the orchestrator in plain language: "I want to build X" → PRD → epic → tasks →
-   parallel agents launched, each in its own worktree/branch/PR.
+2. Talk to the orchestrator in plain language, about one task or several: "I want to build X" → PRD → epic → tasks →
+   parallel agents launched, each task or track in its own worktree/branch/PR.
 3. **The orchestrator decides the workflow weight** — trivial request → straight to a
    low-cost worker; feature → full pipeline.
 4. Workers implement (cheapest-capable model, escalating on failure). Reviews run cross-model;
@@ -375,6 +384,8 @@ cleaned copy of it and starts from a single commit.
   work queues until it rolls — no API fallback, ever.
 - **Enforcement is convention + audit, not server-side:** the single merge path, the gate record
   on every PR, and the deny fence are the control surface.
+- **Agents nest three layers deep** below the main session (Claude Code's default): lead, worker, helper. A
+  lead therefore cannot start `implement-agent`, whose chain needs those layers itself.
 - Each parallel worktree pays its own install + build; fleet size is a real cost knob.
 - **Skills are live the moment they are edited.** `~/skills` is a link into the `~/vstack`
   checkout, so every session on the machine reads whatever branch is checked out there. Do skill
