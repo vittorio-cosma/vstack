@@ -15,6 +15,8 @@ A repo opts in with a "plan" key in its .claude/roadmap.json (see roadmap-init.s
 Plan format:   ## <any number>. Phase 4: name (note)        or  ## Phases 6 to 8: a, b, c
                - 4.2 (T2). What the slice is.               or  - B3 (T1). ...
 A PR belongs to a slice when its title says "slice 4.2" (numbers) or "B3" (letter + number).
+Every other PR opened since the plan was added goes in one Misc row at the bottom, except those whose title
+starts with "docs". Misc needs no plan entry and does not count as slices.
 
 The images live on their own branch, so main gets no bot commits and no deploys; the README embeds them.
 """
@@ -133,6 +135,25 @@ def attach(phases, prs, since=0):
     return phases
 
 
+def misc(prs, planned, since=0):
+    """The Misc row: one entry per PR that names no planned slice. None when there are none."""
+    slices = [{"id": "#%d" % r["number"], "name": r["title"], "state": "done" if r["mergedAt"] else "open",
+               "prs": [{"n": r["number"], "url": r["url"], "start": when(r["createdAt"]),
+                        "end": when(r["mergedAt"])}]}
+              for r in sorted(prs, key=lambda r: when(r["createdAt"]))
+              if r["state"] != "CLOSED" and when(r["createdAt"]) >= since
+              and not re.match(r"docs?\b", r["title"], re.I)
+              and not any(names_slice(r["title"], sid) for sid in planned)]
+    if not slices:
+        return None
+    runs = [s["prs"][0] for s in slices]
+    waiting = [s["id"] for s in slices if s["state"] == "open"]
+    return {"key": "", "name": "Misc", "misc": True, "slices": slices, "open": waiting,
+            "done": len(slices) - len(waiting), "total": len(slices), "start": runs[0]["start"],
+            "end": None if waiting else max(r["end"] for r in runs),
+            "status": "In Progress" if waiting else "Done"}
+
+
 def load(cfg, repo):
     plan = gh("api", "-H", "Accept: application/vnd.github.raw+json",
               "repos/%s/contents/%s" % (repo, cfg["plan"]))
@@ -146,10 +167,15 @@ def load(cfg, repo):
               "number,title,state,createdAt,mergedAt,url,baseRefName")
     # Merged into some other branch is not merged yet.
     prs = [r for r in prs if r["state"] != "MERGED" or r["baseRefName"] == main_branch]
-    return {"title": title, "phases": attach(phases, prs, since)}
+    # Skipped phases have no row, but their PRs are planned work, not Misc.
+    planned = [s["id"] for p in parse_plan(plan)[1] for s in p["slices"]]
+    other = misc(prs, planned, since)
+    return {"title": title, "phases": attach(phases, prs, since) + ([other] if other else [])}
 
 
 def note(p):
+    if p.get("misc"):
+        return "%d in review" % len(p["open"]) if p["open"] else "all merged"
     return "in review: " + ", ".join(p["open"]) if p["open"] else \
         {"Done": "done", "Todo": "not started"}.get(p["status"], "part done")
 
@@ -176,9 +202,11 @@ def clock(t):
 
 
 def summary(phases):
+    other = "".join(", %d of %d misc merged" % (p["done"], p["total"]) for p in phases if p.get("misc"))
+    phases = [p for p in phases if not p.get("misc")]
     return "%d of %d slices merged, %d in review" % (
         sum(p["done"] for p in phases), sum(p["total"] for p in phases),
-        sum(len(p["open"]) for p in phases))
+        sum(len(p["open"]) for p in phases)) + other
 
 
 # --- drawing -----------------------------------------------------------------------------------
@@ -225,7 +253,7 @@ def svg(model, now, theme):
         runs = [(s, r) for s in p["slices"] for r in s["prs"]]
         for s, r in sorted(runs, key=lambda sr: sr[1]["end"] is None):
             bar(r["start"], r["end"] or now, "done" if r["end"] else "open",
-                "%s (#%d) %s" % (s["id"], r["n"], s["name"]))
+                " ".join([s["id"]] + ([] if p.get("misc") else ["(#%d)" % r["n"]]) + [s["name"]]))
         text(790, y + 21, "%d/%d" % (p["done"], p["total"]))
         tail = note(p)
         text(828, y + 21, tail if len(tail) <= 20 else tail[:19] + "…", "dim", 12)
@@ -270,8 +298,14 @@ def page(model, now, repo, plan):
            '<picture><source media="(prefers-color-scheme: dark)" srcset="gantt-dark.svg">'
            '<img alt="Gantt chart" src="gantt-light.svg"></picture>', "",
            "Drawn from [the plan](https://github.com/%s/blob/HEAD/%s) and the pull requests that name its "
-           "slices. This branch is generated: edits here are overwritten." % (repo, plan)]
+           "slices; the rest are in Misc. This branch is generated: edits here are overwritten." % (repo, plan)]
     for p in model["phases"]:
+        if p.get("misc"):
+            out += ["", "## Misc (%d/%d)" % (p["done"], p["total"]), "",
+                    "| Pull request | What | State |", "|---|---|---|"]
+            out += ["| [%s](%s) | %s | %s |" % (s["id"], s["prs"][0]["url"], md(s["name"]), word[s["state"]])
+                    for s in p["slices"]]
+            continue
         out += ["", "## %s. %s (%d/%d)" % (p["key"], md(p["name"]), p["done"], p["total"]), "",
                 "| Slice | What | State | Pull requests |", "|---|---|---|---|"]
         out += ["| %s | %s | %s | %s |" % (s["id"], md(s["name"]), word[s["state"]], ", ".join(

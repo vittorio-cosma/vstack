@@ -87,8 +87,10 @@ Only if the main checkout's `.claude/roadmap.json` has a `plan`; otherwise skip 
 
 1. Read the roadmap file on the fetched default branch and in every open PR that changes it (`gh pr list
    --limit 200 --json number,title,files`). Numbers in either are taken. A track that is already a slice there keeps that number.
-2. Give every other track, queued and waiting ones too, its own phase with one slice, because a track is one
-   PR. Take the next free phase numbers, in launch order, in the format of `~/skills/_shared/phased-plan.md`:
+2. Of the other tracks, queued and waiting ones too, those with fewer than 4 tasks go to Misc: pass them
+   `Roadmap slice: none` and the chart picks up their PRs by itself. If no track is left, skip steps 3 and 4.
+3. Give each bigger track its own phase with one slice, because a track is one PR. Take
+   the next free phase numbers, in launch order, in the format of `~/skills/_shared/phased-plan.md`:
 
    ```markdown
    ## Phase 7: Invoice import
@@ -97,8 +99,8 @@ Only if the main checkout's `.claude/roadmap.json` has a `plan`; otherwise skip 
 
    Record it as `roadmap_slice: 7.1` in the track's `epic.md` frontmatter, so a resumed run reuses it.
 
-3. Add them all in **one** docs-only PR (or commit, if the repo allows that on its default branch). Its title
-   names no slice. Land it under the repo's own merge rules before any track starts, then publish:
+4. Add them all in **one** docs-only PR (or commit, if the repo allows that on its default branch), titled
+   `docs: ...` without a slice. Land it under the repo's own merge rules before any track starts, then publish:
 
    ```bash
    python3 ~/vstack/orchestrator/ccpm/references/scripts/roadmap-publish.py publish
@@ -109,8 +111,8 @@ start the tracks and report what is left.
 
 Once tracks are building, any new commit on the default branch makes every open track repeat its gate (step 6).
 So open later roadmap changes as a PR at once, which reserves the numbers, but land it only after the last
-open track has landed, then publish as in step 3. That covers a first roadmap PR that was delayed, a track added later (next free
-number, same way) and a dropped track (remove its phase, close its PR, never reuse its number).
+open track has landed, then publish as above. That covers a first roadmap PR that was delayed, a big track
+added later (next free number, same way) and a dropped track (remove its phase, close its PR, never reuse its number).
 
 ## 5. Build
 

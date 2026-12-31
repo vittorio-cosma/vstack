@@ -3,9 +3,14 @@
 Single source for **`/plan`** (writes the phases) and **`/implement`** (publishes them, once approved).
 
 **Applies when** the work splits into two or more phases, each landing through its own PRs. A single PR,
-or a short stack for one change, is not a phased plan: skip this file, and it gets no chart.
-The exception is parallel tracks in a repo that already has a chart: the orchestrator gives each one a phase
-(`ccpm/references/fleet.md`, step 4).
+or a short stack for one change, is not a phased plan: skip this file.
+
+**Where work goes on an existing chart:**
+
+- **Part of a planned phase:** its slice there. Name the slice in the PR title.
+- **Not in the plan, but big:** several PRs, or one parallel track with 4 or more tasks. It gets its own phase.
+- **Anything else:** Misc. Do nothing: the script puts every PR that names no slice in one Misc row. Start the
+  title of a docs-only PR with `docs`, which keeps it off the chart.
 
 ## In the plan (`/plan`)
 
@@ -29,7 +34,7 @@ Write each phase in this exact form. `roadmap-publish.py` reads it, so the chart
 
 ## After approval, before the first slice (`/implement`)
 
-1. In one docs-only PR (or commit, if the repo allows that on its default branch), add the phases to the
+1. In one docs-only PR titled `docs: ...` (or commit, if the repo allows that on its default branch), add the phases to the
    roadmap file: a `# <Project> roadmap` title and the `## Phase` sections only. Leave review notes and
    anything private in the working plan. If `git check-ignore .claude/roadmap.json` finds nothing, ignore
    `/.claude/roadmap.json` too.
