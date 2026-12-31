@@ -65,7 +65,7 @@ they do not sit in the worker/review chains. Defined in `~/skills` (this repo's 
 
 Model assignments for the two agents live in `~/skills/_shared/models.md` (mid tier), validated by
 `skills-lint`. Hard invariants L0 never breaks: a reviewer never runs on the producer's model; T2
-keeps a heavy-tier floor; L0 itself is never downgraded; subscription compute only.
+keeps a heavy-tier floor; L0 itself runs on Opus or Sonnet; subscription compute only.
 
 ---
 

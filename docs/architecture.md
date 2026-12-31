@@ -58,7 +58,7 @@ created by `install.sh`.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: HIGHEST    │
+│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: OPUS/SONNET│
 │   single human interface · PRD → epic → tasks · routing · task-weight  │
 │   classification · roadmap/gantt + TLDRs · usage pacing · QA decisions │
 ├────────────────────────────────────────────────────────────────────────┤

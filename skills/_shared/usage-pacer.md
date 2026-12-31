@@ -58,6 +58,13 @@ reaching for the API.
 - **When reporting** (`standup` / `/sync`) — surface what's queued, deferred, or scheduled-off-hours
   so the operator sees the pacing, not just the backlog.
 
+## No paid usage
+
+Usage credits ("extra usage") are forbidden, like the separately-billed API. Keep them **switched off** in the
+account's usage settings: that switch is the only certain block, because Claude Code does not tell a script
+that credits are being spent. As a second line, once a window reads 100% the script lets no session start
+agents, restarts nothing, and tells each session to park. If Fable would need credits, it is unavailable.
+
 ## The routine
 
 **Who gives way.** Every session is `normal` unless told otherwise:
@@ -65,7 +72,7 @@ reaching for the API.
 
 | | Usage ahead | Close to a limit (5h 85%, 7d 95%) | Limit hit |
 |---|---|---|---|
-| high, normal | works on | told once per window to make work safe to interrupt | parked, woken after the reset, high first |
+| high, normal | works on | told once per window to make work safe to interrupt | parked, woken after the reset; restarts take high first |
 | low | may start no agents; told to park | same | parked until there is room again |
 
 "Ahead" means the 5-hour window is 70% used, or the week's usage is more than 10 points ahead of the calendar.
@@ -96,10 +103,12 @@ An agent that sees a warning does not schedule its own wake-up as well; that wou
 - Terminal sessions are left to Claude Code's own `autoContinueAtUsageLimit` (on by default).
 - It never touches a live process, since you may be attached to it. So a session stopped by a model limit
   restarts only once Claude Code retires it, usually within an hour. A pinned one stays as it is.
-- A session you stopped or removed stays that way.
+- A session you stopped or removed stays that way. Exception: from 48 hours after a shutdown, Claude Code
+  marks parked sessions "stopped" itself, so those are restarted; use `unpark <id>` to prevent it.
 - Sessions that were working, not parked, when the Mac shut down are not restarted.
 - If the Mac is asleep, everything waits until it wakes. Turn off sleep for unattended days.
-- It wakes a session at most three times for one reset time, then gives up with a Mac notification.
+- It wakes a session at most three times for one reset time (restarts 5, then 30 minutes apart), then gives
+  up with a Mac notification. A login or network error counts as a failed try.
 - It does not answer questions or permission prompts. A session waiting for you keeps waiting.
 
 Log: `~/.claude/vstack-usage/pacer.log`. Settings are listed at the top of the script. Undo everything with

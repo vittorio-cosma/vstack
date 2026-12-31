@@ -118,6 +118,22 @@ class Wait(Failures):
             self.assertEqual(self.wait(), 0)
         self.assertEqual(len(uw.parked()), 1)
 
+    def test_unparked_while_waiting_is_not_woken(self):
+        self.fail(time.time() + 1)
+        real = time.sleep
+
+        def sleep(seconds):
+            uw.queue_file("s").unlink(missing_ok=True)
+            real(seconds)
+        with mock.patch.object(uw.time, "sleep", side_effect=sleep):
+            self.assertEqual(self.wait(), 0)
+
+    def test_nothing_is_parked_after_uninstall(self):
+        uw.save(uw.CANCEL, 1)
+        self.fail(time.time())
+        self.assertEqual(self.wait(), 0)
+        self.assertEqual(uw.parked(), [])
+
     def fable(self, **extra):
         self.fail(time.time() + 3 * 86400, message={"content": [
             {"text": "You've hit your Fable limit · resets Dec 31 at 2pm"}]}, **extra)
@@ -155,6 +171,7 @@ class Tick(Failures):
         super().setUp()
         self.fail(time.time())
         self.booted = 0
+        self.during = lambda: None  # runs while `claude agents` is being read
 
     def park(self, session="s", **extra):
         uw.enqueue({"session": session, "transcript": str(self.log), "uuid": "f1", "due": time.time(),
@@ -168,6 +185,7 @@ class Tick(Failures):
             if args[0] != "agents":
                 done.append(args)
                 return mock.Mock(returncode=0, stdout="backgrounded · c0py1234 · name", stderr="")
+            self.during()
             return mock.Mock(stdout="" if row == "broken" else json.dumps(
                 [{"sessionId": s, "cwd": "/", **row} for s in sessions] if row else []))
         with mock.patch.object(uw, "claude", claude), \
@@ -193,25 +211,69 @@ class Tick(Failures):
         self.assertEqual(len(uw.parked()), 1)
 
     def test_stopped_or_removed_is_forgotten(self):
-        for row in ({"state": "stopped"}, None):
-            self.park()
-            self.assertEqual(self.tick(row), [])
-            self.assertEqual(uw.parked(), [])
-
-    def test_stopped_by_a_reboot_is_restarted(self):
         self.park()
-        self.booted = time.time() + 1
+        self.assertEqual(self.tick({"state": "stopped"}), [])
+        self.assertEqual(uw.parked(), [])
+        self.park()
+        self.assertEqual(self.tick(None), [])
+        self.assertEqual(len(uw.parked()), 1)  # one incomplete list proves nothing
+        self.park(missing=time.time() - 700)
+        self.assertEqual(self.tick(None), [])
+        self.assertEqual(uw.parked(), [])
+
+    def reboot(self, hours):
+        """The Mac went down this long ago and has just started."""
+        self.park(parked=time.time() - hours * 3600 - 60)
+        uw.save(uw.STATE / "tick", 0)
+        uw.os.utime(uw.STATE / "tick", (time.time() - hours * 3600,) * 2)
+        self.booted = time.time() - 1
+
+    def test_stopped_by_a_long_shutdown_is_restarted(self):
+        self.reboot(50)
         self.assertEqual(len(self.tick({"state": "stopped"})), 1)
+
+    def test_stopped_by_the_user_after_a_reboot_stays_stopped(self):
+        self.reboot(1)
+        self.assertEqual(self.tick({"state": "stopped"}), [])
+        self.assertEqual(uw.parked(), [])
+
+    def test_another_error_is_not_work(self):
+        self.park()
+        self.fail(uuid="f2", error="unknown")
+        self.assertEqual(len(self.tick(self.gone)), 1)
+        self.assertEqual(len(uw.parked()), 1)
+
+    def test_change_during_a_tick_wins(self):
+        self.park()
+        self.during = lambda: uw.queue_file("s").unlink(missing_ok=True)
+        self.assertEqual(self.tick(self.gone), [])
+        self.assertEqual(uw.parked(), [])
+        self.park(parked=1)
+        self.during = lambda: self.park(parked=2, due=time.time() + 60)
+        self.assertEqual(self.tick(self.gone), [])
+        self.assertEqual(uw.parked()[0][1]["parked"], 2)
+
+    def test_nothing_restarts_on_paid_credits(self):
+        self.park()
+        self.limits(100)
+        self.assertEqual(self.tick(self.gone), [])
+        self.assertEqual(len(uw.parked()), 1)
 
     def test_forgotten_once_it_works_again(self):
         self.park()
-        self.fail(uuid="f2")
+        self.fail(uuid="f2", isApiErrorMessage=False)
         self.assertEqual(self.tick(self.gone), [])
         self.assertEqual(uw.parked(), [])
 
     def test_gives_up_after_three_restarts(self):
         self.park()
-        self.assertEqual([len(self.tick(self.gone)) for _ in range(4)], [1, 1, 1, 0])
+        restarts = []
+        for _ in range(4):
+            restarts.append(len(self.tick(self.gone)))
+            for _p, e in uw.parked():
+                self.assertGreater(e["due"], time.time() + 200)  # not again at the next tick
+                uw.enqueue({**e, "due": 0})
+        self.assertEqual(restarts, [1, 1, 1, 0])
         self.assertEqual(uw.parked(), [])
 
     def test_model_is_passed(self):
@@ -241,6 +303,7 @@ class Tick(Failures):
         del e["uuid"]
         uw.save(path, e)
         self.assertEqual(len(self.tick(self.gone)), 1)
+        uw.save(path, e)
         stamp = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime())
         with open(self.log, "a") as f:
             f.write(json.dumps({"type": "assistant", "timestamp": stamp, "message": {"model": "claude-x"}}) + "\n")
@@ -251,6 +314,7 @@ class Tick(Failures):
         uw.SETTINGS.write_text("{}")
         self.park()
         self.run_cmd(uw.cmd_uninstall, {})
+        self.assertEqual(uw.parked(), [])
         self.assertEqual(self.tick(self.gone), [])
 
 
@@ -274,6 +338,22 @@ class Pace(Base):
         call["hook_event_name"] = "PostToolUse"
         self.assertIn("park", self.run_cmd(uw.cmd_warn, call)[1])
         self.assertEqual(self.run_cmd(uw.cmd_warn, call)[1], "")
+
+    def test_fully_used_stops_every_session(self):
+        self.week(100, 0.5)
+        self.assertTrue(uw.ahead())
+        call = {"session_id": "s", "hook_event_name": "PreToolUse"}
+        for extra in ({}, {"agent_id": "a"}):
+            self.assertIn("credits", self.run_cmd(uw.cmd_gate, {**call, **extra})[1])
+        call["hook_event_name"] = "PostToolUse"
+        self.assertIn("credits", self.run_cmd(uw.cmd_warn, call)[1])
+        self.assertEqual(self.run_cmd(uw.cmd_warn, call)[1], "")
+
+    def test_no_agents_on_a_limited_model(self):
+        uw.save(uw.STATE / "model-fable.json", time.time() + 99)
+        for model, denied in (("fable", True), ("opus", False), (None, False)):
+            out = self.run_cmd(uw.cmd_gate, {"session_id": "s", "tool_input": {"model": model}})[1]
+            self.assertEqual('"deny"' in out, denied, model)
 
     def test_weekly_warning(self):
         self.week(96, 0.5)

@@ -56,7 +56,7 @@ refer to that path. To uninstall, delete those links and the clone.
 ### Keep working across usage limits (optional)
 
 ```sh
-python3 ~/vstack/skills/bin/usage-wakeup.py install
+python3 ~/vstack/skills/bin/usage-wakeup.py install   # run it again after every update of the clone
 ```
 
 When a background session is stopped by your plan's 5-hour or weekly limit, this wakes it after the reset so

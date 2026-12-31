@@ -41,8 +41,8 @@ whatever later model sits above the heavy tier, is called in for one hard questi
   finding, or a decision is both costly to reverse and unclear (an architecture, a migration, a money rule).
 - **How:** one agent with `model: "fable"`, `effort: "high"`, one self-contained question and the evidence so
   far. It returns an answer; the caller does the work. Never make it a session's model, a lead, a worker or a
-  fleet. No approval is needed. Say in the PR or report what it was asked and what it changed.
-- **If it is unavailable**, or `usage-wakeup.py status` lists it at its limit, continue on the heavy tier.
+  fleet. Its one other use is standing in for a reviewer, as described below. No approval is needed. Say in the PR or report what it was asked and what it changed.
+- **If it is unavailable**, would need paid usage credits (never allowed), or `usage-wakeup.py status` lists it at its limit, continue on the heavy tier.
   Park only the question that needs it (`park --until fable`), and only if nothing else is left to do.
 
 No gate requires it. See "A review slot never waits for one model" below.
