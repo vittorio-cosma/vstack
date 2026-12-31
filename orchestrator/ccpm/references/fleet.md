@@ -88,7 +88,8 @@ Only if the main checkout's `.claude/roadmap.json` has a `plan`; otherwise skip 
 1. Read the roadmap file on the fetched default branch and in every open PR that changes it (`gh pr list
    --limit 200 --json number,title,files`). Numbers in either are taken. A track that is already a slice there keeps that number.
 2. Of the other tracks, queued and waiting ones too, those with fewer than 4 tasks go to Misc: pass them
-   `Roadmap slice: none` and the chart picks up their PRs by itself. If no track is left, skip steps 3 and 4.
+   `Roadmap slice: none` and the chart picks up their PRs by itself. For a track not planned yet, estimate the
+   tasks from its brief and keep that choice. If no track is left, go straight to section 5.
 3. Give each bigger track its own phase with one slice, because a track is one PR. Take
    the next free phase numbers, in launch order, in the format of `~/skills/_shared/phased-plan.md`:
 

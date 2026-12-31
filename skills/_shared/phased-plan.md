@@ -2,13 +2,14 @@
 
 Single source for **`/plan`** (writes the phases) and **`/implement`** (publishes them, once approved).
 
-**Applies when** the work splits into two or more phases, each landing through its own PRs. A single PR,
-or a short stack for one change, is not a phased plan: skip this file.
+**Applies when** the work splits into two or more phases, each landing through its own PRs. In a repo that
+already has a chart, it also applies to big work that is one phase; see the list below. Otherwise skip this file.
 
-**Where work goes on an existing chart:**
+**Where work goes on an existing chart** (the main checkout's `.claude/roadmap.json` has a `plan`):
 
 - **Part of a planned phase:** its slice there. Name the slice in the PR title.
-- **Not in the plan, but big:** several PRs, or one parallel track with 4 or more tasks. It gets its own phase.
+- **Not in the plan, but big:** 3 or more PRs, or one parallel track with 4 or more tasks. It gets its own phase,
+  with one slice per PR.
 - **Anything else:** Misc. Do nothing: the script puts every PR that names no slice in one Misc row. Start the
   title of a docs-only PR with `docs`, which keeps it off the chart.
 

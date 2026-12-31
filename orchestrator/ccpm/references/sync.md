@@ -41,11 +41,11 @@ ROADMAP_PLAN=docs/plans/<plan>.md bash references/scripts/roadmap-init.sh
 python3 references/scripts/roadmap-publish.py publish    # first publish
 bash references/scripts/roadmap.sh                       # print it in the terminal; /sync opens with it
 ```
-PRs that name no slice share one **Misc** row, except those titled `docs...`. Bigger work gets its own phase: the
+PRs that name no slice share one **Misc** row, except those titled `docs...` or opened from a fork. Bigger work gets its own phase: the
 rule is in `~/skills/_shared/phased-plan.md`, and for parallel tracks the orchestrator adds it (`fleet.md`, step 4).
 
 Phases and slices come from the plan on the default branch, and times from the PRs that name a slice
-(`slice 4.2`, `B3`), so nobody maintains dates. **PR titles must name their slice**, and no other: a merged
+(`slice 4.2`, `B3`), so nobody maintains dates. **The PR title of planned work must name its slice**, and no other: a merged
 PR that names a slice counts as that slice. The plan format is
 in the script's docstring. Add `"skip": ["A"]` to `.claude/roadmap.json` for phases without PRs.
 

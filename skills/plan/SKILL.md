@@ -55,7 +55,7 @@ Follow **`~/skills/_shared/plan-grounding.md`** for doc routing and Doc delta ou
 - **`### Step-by-step checklist`** — ordered, specific, testable; per-slice QA chain for high-risk slices per `~/skills/_shared/workflow-qa-chain.md`
 - **`### Plain-language explanation`** — follows `/explain` style (process first, minimal jargon)
 
-**Phased work** (two or more phases, each with its own PRs): write the phases in the format of **`~/skills/_shared/phased-plan.md`**, so the repo gets a roadmap chart. Smaller plans skip it.
+**Phased work** (two or more phases, each with its own PRs, or 3 or more PRs in a repo that already has a roadmap chart): write the phases in the format of **`~/skills/_shared/phased-plan.md`**, so the repo gets a roadmap chart. Smaller plans skip it.
 
 Plan is written to `.cursor/plans/<slug>.plan.md`. Returns `PLAN_READY`.
 
