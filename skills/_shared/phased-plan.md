@@ -4,6 +4,7 @@ Single source for **`/plan`** (writes the phases) and **`/implement`** (publishe
 
 **Applies when** the work splits into two or more phases, each landing through its own PRs. A single PR,
 or a short stack for one change, is not a phased plan: skip this file, and it gets no chart.
+The exception is parallel tracks: the orchestrator gives each one a phase (`ccpm/references/fleet.md`, step 4).
 
 ## In the plan (`/plan`)
 
