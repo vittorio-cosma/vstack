@@ -50,17 +50,39 @@ shared: <files, schema or APIs other tracks may also need, with your suggested f
 
 ## PHASE: build
 
-1. In your worktree, confirm the branch and install dependencies.
-2. Start every task that is ready, in one message, up to your worker budget. Use the launch prompt in
-   `ccpm/references/execute.md`. Tasks running together must not share files. As each worker finishes, check
-   its diff stayed inside its `files:`, set the task's status, and start what is now free.
-3. A worker that fails twice, or needs a file outside its list, comes back to you: re-plan it, or raise its
-   model one tier. If the file belongs to another track, return `ESCALATION`.
-4. When all tasks are closed, push and open the PR, then run the tier's review rounds and gate as in
-   `ccpm/references/sync.md`, stopping before the merge. Reviewers run on a different model from the
-   workers whose code they review.
+Use this section instead of `ccpm/references/execute.md`: no analysis, stream or execution-status files, and
+no `github:` check. You own the task files and `epic.md` (`status`, `progress`, ticked boxes); workers only
+read them.
+
+1. In your worktree, confirm the branch, and install dependencies if the project has any. Set the epic to
+   `in-progress`.
+2. Start every task that is ready, in one message, up to your worker budget: one `general-purpose` worker per
+   task, model and effort from `models.md`. Tasks running together must not share files.
+
+   ```text
+   Do task <id>. Read <absolute path of the task file>; do not edit it.
+   Worktree: <absolute path>, branch <branch>. Work only there, and change only: <files>.
+   Another worker may be working in the same worktree. So: no pull, rebase, stash, reset, amend, checkout or
+   force. Commit only your own paths: git add <paths> && git commit -m "<message>" -- <paths>. If git
+   reports index.lock, wait and retry.
+   Run only your own tests: <command>. The full gate runs later, whatever the task file says.
+   If you need a file outside your list, stop and say which. Report: commit SHAs, test result, open points.
+   ```
+
+   Commit messages start with `Issue #<N>:` only once a GitHub issue exists; before that, with `<epic>/<id>:`.
+3. As each worker finishes, check that its diff stayed inside its `files:`, close the task, and start what is
+   now free. A worker that fails twice, or needs a file outside its list, comes back to you: re-plan it, or
+   raise its model one tier. If the file belongs to another track, return `ESCALATION`.
+4. When all tasks are closed, run the full gate and push. Open the PR (`ccpm/references/sync.md`, "Merging an
+   Epic"), run the tier's review rounds and post the gate record on the final head. Stop before the merge.
+   - Reviewers run on a different model from the workers whose code they review: `general-purpose`, read-only,
+     told to name each finding blocking or not. Effort is the reviewer row in `models.md`.
+   - Blocking means: wrong behaviour, a broken rule of the repo, or a PRD requirement that is missing or has
+     no test. Send blocking findings to the worker that wrote the code with `SendMessage` (load it with
+     `ToolSearch` if needed), then let the same reviewer check the fix. List the rest in the PR; do not fix them.
 5. If you are resumed because the default branch moved: merge it into your branch, re-run the gate, post a
-   new gate record, and repeat the review if resolving conflicts changed code.
+   new gate record, and repeat the review if resolving conflicts changed code. You may resolve conflicts
+   yourself when both sides only added lines; otherwise use a worker.
 
 ```text
 TRACK_READY
