@@ -17,9 +17,9 @@ from pathlib import Path
 DONE = {"closed", "completed", "done"}
 RUNNING = {"in-progress", "in_progress"}
 ARCHIVES = {"archived", "archive"}
-# "[" opens a glob only inside a name; at its start it is a route folder such as app/[id].
-GLOB = re.compile(r"[*?{]|(?<=[^/\[])\[")
-MIGRATION = re.compile(r"(^|/)migrations?(/|$)|\.sql$", re.I)
+GLOB = re.compile(r"[*?{\[]")
+ROUTE = re.compile(r"(?<![^/])(\[\[\.\.\.[\w-]+\]\]|\[(\.\.\.)?[\w-]+\])(?![^/])")  # app/[id], app/[[...slug]]
+MIGRATION = re.compile(r"(^|/)migrat(e|ions?)(/|$)|\.sql$", re.I)
 
 
 def frontmatter(path):
@@ -51,8 +51,8 @@ def scalar(fm, key):
 def listing(fm, key):
     """Read [a, b], a bare value, or a block list of '- a' lines."""
     raw = fm.get(key, "")
-    if raw.startswith("[") and raw.count("[") > raw.count("]"):
-        parts = raw.split(",")  # never closed: keep the bracket so the entry is reported
+    if raw.startswith("[") and (raw.count("[") > raw.count("]") or not raw.endswith("]")):
+        parts = [raw]  # not closed, or text after it: keep it whole so that it is reported
     elif raw.startswith("["):
         parts = raw[1:raw.rfind("]")].split(",")
     else:
@@ -73,7 +73,7 @@ def overlap(a, b):
     """True if two path patterns may match the same file. Errs towards True, and ignores case as macOS does."""
     def split(p):
         p = posixpath.normpath(p).casefold()
-        m = GLOB.search(p)
+        m = GLOB.search(ROUTE.sub(lambda r: "_" * len(r[0]), p))  # a route folder is a plain name
         return ("", True) if p == "." else (p[:m.start()], True) if m else (p, False)
     (pa, ga), (pb, gb) = split(a), split(b)
     if not ga and not gb:
@@ -149,6 +149,8 @@ def upstream(epics, name):
 def check(epics, accept):
     problems = []
     for name, e in epics.items():
+        if name in upstream(epics, name):
+            problems.append(f"{name} depends on itself through depends_on_epics")
         if not e["tasks"]:
             problems.append(f"{name} has no task files: decompose it first")
         ids = {t.id for t in e["tasks"]}

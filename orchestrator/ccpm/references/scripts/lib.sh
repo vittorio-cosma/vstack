@@ -46,6 +46,7 @@ frontmatter_list() {
     index($0, key) == 1 { on = 1; print substr($0, length(key) + 1); next }
     on && /^[ \t]*-[ \t]/ { sub(/^[ \t]*-/, ""); print; next }
     on && /^([ \t]|\])/ { print; next }
+    on && /^[ \t]*(#|$)/ { next }
     on { exit }
   ' "$1" | sed -E 's/(^|[[:space:]])#[[:space:]].*//' | tr -d '[]"#'"'" | tr ',\n' '  ' | xargs
 }

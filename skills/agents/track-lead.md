@@ -74,7 +74,7 @@ read them.
 3. As each worker finishes, check that its diff stayed inside its `files:`, close the task, and start what is
    now free. A worker that fails twice, or needs a file outside its list, comes back to you: re-plan it, or
    raise its model one tier. If the file belongs to another track, return `ESCALATION`.
-4. When all tasks are closed, run the full gate and push. Open the PR (`ccpm/references/sync.md`, "Merging an
+4. When all tasks are closed, run the full gate and `git push -u origin <branch>`. Open the PR (`ccpm/references/sync.md`, "Merging an
    Epic"), run the tier's review rounds and post the gate record on the final head. Stop before the merge.
    - Fill the review slots from the table in `models.md`, by the model that wrote the code. If several models
      did, each one's files get the slots of its own row. Reviewers are `general-purpose`, read-only, told to
@@ -91,7 +91,7 @@ read them.
    - `/merge` needs the reviews to hold on the new head. Have every reviewer that passed the PR check the
      merge only, and give its verdict on the new SHA. Replace one that runs on the model that resolved a
      conflict (yours, if you did).
-   - Post a new gate record and return `TRACK_READY` again.
+   - Post a new gate record, naming the SHA of each full review and of its check of the merge, and return `TRACK_READY` again.
 
 ```text
 TRACK_READY

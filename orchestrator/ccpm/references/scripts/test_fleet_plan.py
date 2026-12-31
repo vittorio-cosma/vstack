@@ -127,13 +127,15 @@ class Fleet(unittest.TestCase):
                            ("src/*.ts", "src/x.ts", True), ("src/**", "lib/**", False),
                            ("src/a*", "src", True), ("./x", "x", True), ("**", "x", True), ("src/App.ts", "src/app.ts", True),
                            (".", "src/x", True), ("src//x", "src/x", True), ("app/[id]/a.ts", "app/b.ts", False),
-                           ("app/[id]/a.ts", "app/[id]/a.ts", True), ("src/x[ab].ts", "src/xa.ts", True)):
+                           ("app/[id]/a.ts", "app/[id]/a.ts", True), ("src/x[ab].ts", "src/xa.ts", True),
+                           ("src/[ab]*.ts", "src/a.ts", True), ("src/[ab].ts", "src/a.ts", True),
+                           ("app/[[...s]]/a", "app/b", False), ("app/[id]/*", "app/b", False)):
             self.assertEqual(fp.overlap(a, b), want, (a, b))
             self.assertEqual(fp.overlap(b, a), want, (b, a))
 
     def test_unreadable_paths_are_problems(self):
         for files in ("src/x.ts, src/y.ts", "\n  - src/x.ts (new)", "\n  - `src/x.ts`", "[/src/x.ts]", "[a/../x.ts]",
-                      "[src/x.ts"):
+                      "[src/x.ts", "[src/x.ts], src/y.ts"):
             with self.subTest(files), tempfile.TemporaryDirectory() as d:
                 os.chdir(d)
                 self.epic("a")
@@ -159,6 +161,13 @@ class Fleet(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("b waits for a to land", out)
 
+    def test_cycle_between_built_epics_is_reported(self):
+        self.epic("a", deps="[b]")
+        self.epic("b", deps="[a]")
+        for n in "ab":
+            self.task(n, "001", f"[{n}]", status="closed")
+        self.assertEqual(self.run_plan()[0], 1)
+
     def test_migrations_are_never_accepted(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             fp.main(["--accept", "supabase/migrations/1.sql"])
@@ -168,7 +177,8 @@ class Fleet(unittest.TestCase):
         self.epic("b")
         self.task("b", "2", "[y]")
         for deps, want in (("[]        # epic names that must land", ""), ("\n  - a", "epic:a"),
-                           ("[a]  # why", "epic:a"), ("[\n  a\n]", "epic:a"), ("[#1]", "epic:1")):
+                           ("[a]  # why", "epic:a"), ("[\n  a\n]", "epic:a"), ("[#1]", "epic:1"),
+                           ("\n\n# why\n  - a", "epic:a")):
             Path(".claude/epics/b/epic.md").write_text(
                 f"---\nstatus: backlog\ndepends_on_epics: {deps}\nprogress: 0%\n---\n")
             out = subprocess.run(["bash", "-c", f'. "{HERE}/lib.sh"; unmet_deps .claude/epics/b/2.md'],
