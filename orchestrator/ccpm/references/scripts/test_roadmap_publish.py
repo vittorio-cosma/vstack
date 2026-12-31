@@ -85,6 +85,36 @@ class State(unittest.TestCase):
         self.assertEqual(phase(model(pr(1, "B1 old"), since=NOW), "B")["done"], 0)
 
 
+class Misc(unittest.TestCase):
+    def load(self, *prs, skip=("A",)):
+        prs = [dict(p, baseRefName="main") for p in prs]
+        with mock.patch.object(rp, "gh", side_effect=[PLAN, "2025-12-01T00:00:00Z\n", "main\n"]), \
+                mock.patch.object(rp, "ghj", return_value=prs):
+            return rp.load({"plan": "p", "skip": list(skip)}, "o/r")
+
+    def test_only_unplanned_prs_land_in_misc(self):
+        m = self.load(pr(1, "B1 x"), pr(2, "fix: a <typo> | here"), pr(3, "A1 a skipped phase"),
+                      pr(4, "docs(state): notes"), pr(5, "Docs: more"), pr(6, "feat: closed", end=None, state="CLOSED"),
+                      pr(7, "feat: before the plan", start="2025-01-01T00:00:00Z"),
+                      pr(8, "Epic: small", end=None), pr(9, "doc upload fix"),
+                      dict(pr(10, "feat: from a fork"), isCrossRepository=True))
+        row = m["phases"][-1]
+        self.assertEqual([s["id"] for s in row["slices"]], ["#2", "#8", "#9"])
+        self.assertEqual((row["done"], row["total"], rp.note(row)), (2, 3, "1 in review"))
+        self.assertEqual(rp.summary(m["phases"]), "1 of 7 slices merged, 0 in review, 2 of 3 misc merged")
+        xml.dom.minidom.parseString(rp.svg(m, NOW, "light"))
+        self.assertIn("Misc", rp.show(m, NOW))
+        self.assertIn("| [#2](https://x/2) | fix: a &lt;typo> \\| here | Merged |", rp.page(m, NOW, "o/r", "p"))
+
+    def test_titles_cannot_break_the_page_or_the_image(self):
+        m = self.load(pr(1, "![x](https://e.example/i.png) a\\|b\x0bc"))
+        self.assertIn("!\\[x\\](https://e.example/i.png) a\\\\\\|b c |", rp.page(m, NOW, "o/r", "p"))
+        xml.dom.minidom.parseString(rp.svg(m, NOW, "light"))
+
+    def test_no_row_without_misc_prs(self):
+        self.assertEqual([p["key"] for p in self.load(pr(1, "B1 x"))["phases"]], ["B", "1", "6", "7"])
+
+
 class Draw(unittest.TestCase):
     def test_every_window_draws(self):
         for start in ("2026-01-02T11:59:00Z", "2026-01-01T10:00:00Z", "2025-03-01T10:00:00Z", "2015-01-01T00:00:00Z"):

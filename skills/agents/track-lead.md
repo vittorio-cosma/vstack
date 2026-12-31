@@ -77,7 +77,7 @@ read them.
 4. When all tasks are closed, run the full gate and `git push -u origin <branch>`. Open the PR (`ccpm/references/sync.md`, "Merging an
    Epic"), run the tier's review rounds and post the gate record on the final head. Stop before the merge.
    - If your prompt gives a `Roadmap slice`, end the PR title with it, `(slice 7.1)`, and name no other slice:
-     the roadmap chart finds the PR by its title. Never edit the roadmap file; the orchestrator owns it.
+     the roadmap chart finds the PR by its title. With `none`, name no slice; the PR shows under Misc. Never edit the roadmap file; the orchestrator owns it.
    - Fill the review slots from the table in `models.md`, by the model that wrote the code. If several models
      did, each one's files get the slots of its own row. Reviewers are `general-purpose`, read-only, told to
      name each finding blocking or not, at the effort of the reviewer row. The alt-voice slot in T2 is the
