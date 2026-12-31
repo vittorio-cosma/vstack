@@ -33,8 +33,8 @@ Tell the user the split in a few lines and carry on. Wait for approval only if t
 
 ## 2. Plan all tracks at once
 
-Size the wave with `~/skills/_shared/usage-pacer.md`: run `python3 ~/skills/bin/usage-wakeup.py status` first. Then start one lead per track, **all in one message**
-(at most 3 open tracks; queue the rest):
+Size the wave with `~/skills/_shared/usage-pacer.md`: run `python3 ~/skills/bin/usage-wakeup.py status` first.
+Then start one lead per track, **all in one message** (at most 3 open tracks; queue the rest):
 
 ```yaml
 Agent:
@@ -61,16 +61,20 @@ Leads write only inside `.claude/prds/<epic>.md` and `.claude/epics/<epic>/`, so
 When every lead has returned `TRACK_PLANNED`, run from the project root:
 
 ```bash
-python3 <skill_path>/references/scripts/fleet-plan.py --max-workers <N>
+python3 <skill_path>/references/scripts/fleet-plan.py --max-workers <N> <every new epic and every one still running>
 ```
+
+Only the epics you name, and those they depend on, are compared, so leave none out that is under way.
 
 It prints launch waves and exits 1 on problems. Two tracks that touch the same file need one of these,
 decided by you:
 
 - move that work into one of the tracks;
-- set `depends_on_epics: [<other>]` in the later epic, so it starts after the other lands;
+- set `depends_on_epics: [<other>]` in the later epic, so it starts after
+  the other lands;
 - `--accept <path>` for a small shared file where both sides only add lines, such as `package.json` or a
-  command registry. The track that lands second keeps both sides' additions. Never accept a migration or money-path file.
+  command registry. The track that lands second keeps both sides' additions.
+  Never accept a migration or money-path file.
 
 Send plan changes back to the lead that owns the files, then re-run until it exits 0. Also check what paths
 cannot show: two tracks changing the same behaviour, or one using an API another is renaming. Give each
@@ -78,11 +82,20 @@ track with migrations its own timestamp prefix.
 
 ## 4. Build
 
-You, not the leads, do the steps that touch shared state, one epic at a time: sync to GitHub (`sync.md`)
-and create each worktree from an up-to-date default branch.
+You, not the leads, do the steps that touch shared state, one epic at a time. For each epic that can start
+now, meaning every epic in its `depends_on_epics` has landed:
 
-Then start the leads whose epics have no unlanded `depends_on_epics`, in one message, with the same
-fields and:
+1. Sync it to GitHub (`sync.md`).
+2. Create its worktree from the fetched default branch, **locked**. `/merge` cleans up other worktrees that have
+   no commits yet, and a track that has just started looks like one of those. The lock prevents that.
+
+   ```bash
+   git fetch origin
+   git worktree add --lock --reason "fleet: <epic>" -b epic/<epic> .claude/worktrees/epic-<epic> origin/<default>
+   ```
+
+An epic that still waits for another gets its worktree only when that one has landed, or it would be built
+without the code it needs. Then start the leads of these epics in one message, with the same fields and:
 
 ```text
 PHASE: build
@@ -99,12 +112,21 @@ Continue a lead you already have with `SendMessage` rather than starting a new o
 
 A lead returns `TRACK_READY` with a PR that has passed its tier's reviews and gate. Then:
 
-1. Merge through `/merge`, one PR at a time, smallest or most depended-on first. In a repo where the user
-   keeps merge authority, report the PR and stop.
-2. After each merge, tell the other ready tracks to bring in the default branch and re-run their gate.
-   A gate from before the merge no longer counts. If a code file had to be resolved by hand, that merge
-   also gets a review.
-3. Mark the epic `completed`, then start the tracks that were waiting for it.
+1. Pick one PR, smallest or most depended-on first, and check that it contains the current default branch:
+
+   ```bash
+   git fetch origin && git merge-base --is-ancestor origin/<default> origin/epic/<epic> && echo current
+   ```
+
+   If it does not, another track landed after its gate ran, so that gate no longer counts. Tell its lead to
+   bring in the default branch (build step 5) and wait for a new `TRACK_READY`. Do this for every PR, also one
+   that became ready after the last merge.
+2. Check in `TRACK_READY` that no reviewer ran on the model that produced the code it reviewed.
+3. Unlock this worktree only (`git worktree unlock <path>`), then merge through `/merge`. If the merge does not
+   happen, lock it again. In a repo where the user keeps merge authority, leave it locked, report the PR
+   and stop.
+4. Mark the epic `completed`. Only you do this, and only after the merge: it is what releases the epics that
+   wait for it. Then start those.
 
 A blocked track never stops the others. Answer its `ESCALATION` yourself if the plan or repo settles it;
 otherwise ask the user while the rest carry on.

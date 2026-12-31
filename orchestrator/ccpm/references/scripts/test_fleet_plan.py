@@ -125,9 +125,55 @@ class Fleet(unittest.TestCase):
     def test_overlap(self):
         for a, b, want in (("a/b.ts", "a/b.ts", True), ("a", "a/b.ts", True), ("a", "ab", False),
                            ("src/*.ts", "src/x.ts", True), ("src/**", "lib/**", False),
-                           ("src/a*", "src", True), ("./x", "x", True), ("**", "x", True)):
+                           ("src/a*", "src", True), ("./x", "x", True), ("**", "x", True), ("src/App.ts", "src/app.ts", True),
+                           (".", "src/x", True), ("src//x", "src/x", True), ("app/[id]/a.ts", "app/b.ts", False),
+                           ("app/[id]/a.ts", "app/[id]/a.ts", True), ("src/x[ab].ts", "src/xa.ts", True)):
             self.assertEqual(fp.overlap(a, b), want, (a, b))
             self.assertEqual(fp.overlap(b, a), want, (b, a))
+
+    def test_unreadable_paths_are_problems(self):
+        for files in ("src/x.ts, src/y.ts", "\n  - src/x.ts (new)", "\n  - `src/x.ts`", "[/src/x.ts]", "[a/../x.ts]",
+                      "[src/x.ts"):
+            with self.subTest(files), tempfile.TemporaryDirectory() as d:
+                os.chdir(d)
+                self.epic("a")
+                self.task("a", "001", files)
+                self.assertEqual(self.run_plan()[0], 1)
+
+    def test_wrapped_list_is_read_whole(self):
+        for n, f in (("a", "[src/a.ts,  # one\n  src/shared.ts]"), ("b", "[src/shared.ts]")):
+            self.epic(n)
+            self.task(n, "001", f)
+        self.assertIn("touch the same files: src/shared.ts", self.run_plan()[1])
+
+    def test_epic_waits_for_one_that_is_built_but_not_landed(self):
+        self.epic("a", status="in-progress")
+        self.epic("b", deps="[a]")
+        self.epic("c", deps="[b]")
+        self.epic("d")
+        self.task("a", "001", "[x]", status="closed")
+        for n in "bcd":
+            self.task(n, "001", f"[{n}]")
+        self.assertEqual(self.waves(), ([["d/001"]], []))
+        code, out = self.run_plan()
+        self.assertEqual(code, 0)
+        self.assertIn("b waits for a to land", out)
+
+    def test_migrations_are_never_accepted(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            fp.main(["--accept", "supabase/migrations/1.sql"])
+
+    def test_shell_scripts_read_every_list_form(self):
+        self.epic("a")
+        self.epic("b")
+        self.task("b", "2", "[y]")
+        for deps, want in (("[]        # epic names that must land", ""), ("\n  - a", "epic:a"),
+                           ("[a]  # why", "epic:a"), ("[\n  a\n]", "epic:a"), ("[#1]", "epic:1")):
+            Path(".claude/epics/b/epic.md").write_text(
+                f"---\nstatus: backlog\ndepends_on_epics: {deps}\nprogress: 0%\n---\n")
+            out = subprocess.run(["bash", "-c", f'. "{HERE}/lib.sh"; unmet_deps .claude/epics/b/2.md'],
+                                 capture_output=True, text=True).stdout.strip()
+            self.assertEqual(out, want, deps)
 
     def test_next_and_blocked_scripts_wait_for_the_epic(self):
         self.epic("a")

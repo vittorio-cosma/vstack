@@ -254,7 +254,8 @@ project's gate lints, never vendored into components.
 
 ## Parallelism & isolation (hard requirement)
 
-- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`.
+- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`. In a fleet the
+  unit is the track: its workers share one worktree, branch and PR, and never edit the same files at once.
 - Branch names unique per task; never share a branch between agents or sessions.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
@@ -325,7 +326,7 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 
 1. **`/sync`** → the gantt/roadmap + status TLDR.
 2. Talk to the orchestrator in plain language, about one task or several: "I want to build X" → PRD → epic → tasks →
-   parallel agents launched, each in its own worktree/branch/PR.
+   parallel agents launched, each task or track in its own worktree/branch/PR.
 3. **The orchestrator decides the workflow weight** — trivial request → straight to a
    low-cost worker; feature → full pipeline.
 4. Workers implement (cheapest-capable model, escalating on failure). Reviews run cross-model;

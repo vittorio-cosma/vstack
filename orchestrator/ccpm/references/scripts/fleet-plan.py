@@ -9,6 +9,7 @@ With no epic names it reads every live epic in .claude/epics/. Named epics pull 
 epics they depend on. Exit 0: safe to launch. Exit 1: problems to fix first. Reads files only.
 """
 import argparse
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -16,6 +17,9 @@ from pathlib import Path
 DONE = {"closed", "completed", "done"}
 RUNNING = {"in-progress", "in_progress"}
 ARCHIVES = {"archived", "archive"}
+# "[" opens a glob only inside a name; at its start it is a route folder such as app/[id].
+GLOB = re.compile(r"[*?{]|(?<=[^/\[])\[")
+MIGRATION = re.compile(r"(^|/)migrations?(/|$)|\.sql$", re.I)
 
 
 def frontmatter(path):
@@ -26,6 +30,9 @@ def frontmatter(path):
     for line in lines[1:]:
         if line.strip() == "---":
             break
+        if key and out[key].startswith("[") and out[key].count("[") > out[key].count("]"):
+            out[key] += " " + re.sub(r"(^|\s+)#\s.*", "", line).strip()  # a list wrapped over lines
+            continue
         item = re.match(r"\s*-\s+(.+)", line)
         if item and key:
             out[key] = (out[key] + "\n" + item[1]).strip()
@@ -33,7 +40,7 @@ def frontmatter(path):
         m = re.match(r"([A-Za-z_]+):\s*(.*)", line)
         if m:
             key = m[1]
-            out[key] = m[2].strip()
+            out[key] = re.sub(r"(^|\s+)#\s.*", "", m[2]).strip()
     return out
 
 
@@ -44,20 +51,30 @@ def scalar(fm, key):
 def listing(fm, key):
     """Read [a, b], a bare value, or a block list of '- a' lines."""
     raw = fm.get(key, "")
-    if raw.startswith("["):
-        end = raw.rfind("]")
-        parts = raw[1:end if end > 0 else None].split(",")
+    if raw.startswith("[") and raw.count("[") > raw.count("]"):
+        parts = raw.split(",")  # never closed: keep the bracket so the entry is reported
+    elif raw.startswith("["):
+        parts = raw[1:raw.rfind("]")].split(",")
     else:
         parts = [re.sub(r"(^|\s+)#\s.*", "", p) for p in raw.split("\n")]
     return [p for p in (p.strip().strip("\"'").lstrip("#") for p in parts) if p]
 
 
+def bad_path(p):
+    """Why a files: entry cannot be compared, or None."""
+    if re.search(r"[\s`,]", p) or p.count("[") != p.count("]"):
+        return "write one plain path or glob per entry; use * for a space"
+    if p.startswith(("/", "~")) or ".." in p.split("/"):
+        return "must be relative to the repo root, without .."
+    return None
+
+
 def overlap(a, b):
-    """True if two path patterns may match the same file. Errs towards True."""
+    """True if two path patterns may match the same file. Errs towards True, and ignores case as macOS does."""
     def split(p):
-        p = p[2:] if p.startswith("./") else p
-        m = re.search(r"[*?\[{]", p)
-        return (p[:m.start()], True) if m else (p.rstrip("/"), False)
+        p = posixpath.normpath(p).casefold()
+        m = GLOB.search(p)
+        return ("", True) if p == "." else (p[:m.start()], True) if m else (p, False)
     (pa, ga), (pb, gb) = split(a), split(b)
     if not ga and not gb:
         return pa == pb or pa.startswith(pb + "/") or pb.startswith(pa + "/")
@@ -139,6 +156,7 @@ def check(epics, accept):
             problems += [f"{t.id} depends on a missing task: {d}" for d in t.deps if d not in ids]
             if not t.files and t.status not in DONE:
                 problems.append(f"{t.id} has no files: list, so clashes with other tracks cannot be seen")
+            problems += [f"{t.id} files: {p!r} {why}" for p in t.files if (why := bad_path(p))]
     names = sorted(epics)
     for i, a in enumerate(names):
         for b in names[i + 1:]:
@@ -154,9 +172,17 @@ def check(epics, accept):
     return problems
 
 
+def held(epics):
+    """Epics that wait for one whose tasks are all done but which has not landed: name -> those epics."""
+    built = {n for n, e in epics.items() if e["tasks"] and all(t.status in DONE for t in e["tasks"])}
+    return {n: sorted(up) for n in epics if (up := upstream(epics, n) & built - {n})}
+
+
 def waves(epics, max_workers, max_tracks):
-    """Return (waves, stuck). Running tasks fill wave 1 first."""
-    todo = {t.id: t for e in epics.values() for t in e["tasks"] if t.status not in DONE}
+    """Return (waves, stuck). Running tasks fill wave 1 first. Held epics are left out."""
+    waiting = held(epics)
+    todo = {t.id: t for n, e in epics.items() for t in e["tasks"]
+            if t.status not in DONE and (n not in waiting or t.status in RUNNING)}
     active = {t.epic for t in todo.values() if t.status in RUNNING}
     out = []
     while todo:
@@ -205,6 +231,8 @@ def main(argv=None):
     ap.add_argument("--accept", action="append", default=[], metavar="PATH",
                     help="shared path you have decided to let several tracks edit")
     a = ap.parse_args(argv)
+    if any(MIGRATION.search(p) for p in a.accept):
+        ap.error("--accept never covers migrations: order the epics or move the work into one track")
     epics, landed, problems = load(".", a.epics)
     if not epics and not problems:
         print("No unfinished epics.")
@@ -224,6 +252,8 @@ def main(argv=None):
         print(f"\nWave {i} ({len(wave)} workers)")
         for t in sorted(wave, key=lambda t: (t.epic, int(t.num))):
             print(f"  {t.id}  {t.name}" + ("  [running]" if t.status in RUNNING else ""))
+    for name, up in held(epics).items():
+        print(f"\nNot scheduled: {name} waits for {', '.join(up)} to land")
     if problems:
         print("\nFix before launching:")
         for p in problems:

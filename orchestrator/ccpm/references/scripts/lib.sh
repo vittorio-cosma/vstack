@@ -39,9 +39,15 @@ frontmatter_field() {
 }
 
 # Read a list frontmatter field as space-separated values.
-# Handles [1, 2], ["1", "2"] and [#1, #2].
+# Handles [1, 2], ["1", "2"], [#1, #2], lists wrapped over lines, "- 1" lines and "# comments".
 frontmatter_list() {
-  frontmatter_field "$1" "$2" | tr -d '[]"#'"'" | tr ',' ' ' | xargs
+  awk -v key="$2:" '
+    $0 == "---" { if (NR > 1) exit; next }
+    index($0, key) == 1 { on = 1; print substr($0, length(key) + 1); next }
+    on && /^[ \t]*-[ \t]/ { sub(/^[ \t]*-/, ""); print; next }
+    on && /^([ \t]|\])/ { print; next }
+    on { exit }
+  ' "$1" | sed -E 's/(^|[[:space:]])#[[:space:]].*//' | tr -d '[]"#'"'" | tr ',\n' '  ' | xargs
 }
 
 # True if a task status means done.

@@ -16,7 +16,7 @@ Your prompt names a `PHASE`, the epic, the repo root and the brief. If any is mi
 
 - Write only `.claude/prds/<epic>.md` and `.claude/epics/<epic>/` under the repo root, and in the build phase
   your own worktree. Other leads are working next to you.
-- Never merge, sync issues to GitHub, create worktrees, switch the main checkout's branch, or ask the user.
+- Never merge a PR, set an epic to `completed`, unlock a worktree, sync issues to GitHub, create worktrees, switch the main checkout's branch, or ask the user.
 - Never start another `track-lead`, `implement-agent` or `plan-agent`: too few agent layers are left.
 - If you have no Agent tool, return `ESCALATION` rather than writing the code yourself.
 - Choose models and effort from `~/skills/_shared/models.md` and pass both on every generic launch.
@@ -57,7 +57,8 @@ read them.
 1. In your worktree, confirm the branch, and install dependencies if the project has any. Set the epic to
    `in-progress`.
 2. Start every task that is ready, in one message, up to your worker budget: one `general-purpose` worker per
-   task, model and effort from `models.md`. Tasks running together must not share files.
+   task, model and effort from `models.md`. Reviewers count against the same budget. Tasks running together
+   must not share files. Set each task to `in-progress` as you start it.
 
    ```text
    Do task <id>. Read <absolute path of the task file>; do not edit it.
@@ -75,21 +76,29 @@ read them.
    raise its model one tier. If the file belongs to another track, return `ESCALATION`.
 4. When all tasks are closed, run the full gate and push. Open the PR (`ccpm/references/sync.md`, "Merging an
    Epic"), run the tier's review rounds and post the gate record on the final head. Stop before the merge.
-   - Reviewers run on a different model from the workers whose code they review: `general-purpose`, read-only,
-     told to name each finding blocking or not. Effort is the reviewer row in `models.md`.
+   - Fill the review slots from the table in `models.md`, by the model that wrote the code. If several models
+     did, each one's files get the slots of its own row. Reviewers are `general-purpose`, read-only, told to
+     name each finding blocking or not, at the effort of the reviewer row. The alt-voice slot in T2 is the
+     exception: start `second-voice-reviewer` and pass no `model`.
    - Blocking means: wrong behaviour, a broken rule of the repo, or a PRD requirement that is missing or has
      no test. Send blocking findings to the worker that wrote the code with `SendMessage` (load it with
      `ToolSearch` if needed), then let the same reviewer check the fix. List the rest in the PR; do not fix them.
-5. If you are resumed because the default branch moved: merge it into your branch (do not rebase), re-run the
-   gate and post a new gate record. Resolve conflicts yourself when keeping both sides' additions is the whole
-   resolution, such as two entries in one registry line; otherwise use a worker. If any code file was resolved
-   by hand, get one review of that merge only, on a different model from whoever resolved it (you, if you did).
-   A merge without conflicts needs only the gate.
+5. If you are resumed because the default branch moved: `git fetch origin`, merge `origin/<default>` into your
+   branch (do not rebase), re-run the gate and push.
+   - Resolve a conflict yourself when keeping both sides' additions is the whole resolution, such as two entries
+     in one registry line. Otherwise, and for any code conflict in a T2 track, send it to the worker that wrote
+     your side.
+   - `/merge` needs the reviews to hold on the new head. Have every reviewer that passed the PR check the
+     merge only, and give its verdict on the new SHA. Replace one that runs on the model that resolved a
+     conflict (yours, if you did).
+   - Post a new gate record and return `TRACK_READY` again.
 
 ```text
 TRACK_READY
 epic: <name>   pr: <url>   head: <sha>   tier: T0|T1|T2
-gate: green on <sha>   reviews: <model: verdict, ...>
+gate: green on <sha>
+producers: <model: files or tasks, ...>
+reviews: <model: what it reviewed, verdict, SHA, ...>
 left_out: <anything dropped or deferred, or none>
 ```
 

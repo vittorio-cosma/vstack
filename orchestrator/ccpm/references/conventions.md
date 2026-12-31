@@ -68,7 +68,7 @@ github: https://github.com/<owner>/<repo>/issues/<N>  # set on sync
 depends_on: []              # issue numbers this must wait for
 parallel: true              # can run concurrently with non-conflicting tasks
 conflicts_with: []          # issue numbers that touch the same files
-files: []                   # paths or globs this task creates or changes
+files: []                   # paths or globs this task creates or changes, from the repo root, no notes
 ---
 ```
 
