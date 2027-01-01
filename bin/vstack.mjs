@@ -1,14 +1,14 @@
 // vstack merge | review | tier. The merge rules as code: see USAGE.
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { tierOf } from '../template/scaffold/scripts/tiers.mjs'
 
 const USAGE = `vstack merge <pr> [--check] [--tier T1|T2] [--verify "<text>"] [--producer <model id>] [--ignore-checks "<reason>"]
-    Lands a PR. Refuses unless the reviews its tier needs are recorded and the gate is green on the
-    head commit (it runs the gate if no record exists). Then posts the record, squash-merges, syncs
-    main and removes merged branches and worktrees. --check only reports what is missing.
+    Lands a PR. Refuses unless the reviews its tier needs are recorded. Then runs the gate on the head
+    commit, posts the record, squash-merges, syncs main and removes merged branches and worktrees.
+    --check only reports what is missing.
     --tier raises the tier when the paths understate the risk. T2 needs --verify: what will be
     checked in production after the merge, or "n/a: <why>".
 vstack review <pr> --by <model id> --sha <sha> --verdict pass|fail (--notes "<text>" | --notes-file <file>)
@@ -64,7 +64,7 @@ function records(pr, kind) {
   })
 }
 // Status files that /update-state edits after review; changing them does not void a review.
-const STATUS = [':(exclude)master-state.md', ':(exclude)TODOS.md', ':(exclude)TODOS-archive.md']
+const STATUS = [':(exclude)master-state.md', ':(exclude)docs/architecture/master-state.md', ':(exclude)TODOS.md', ':(exclude)TODOS-archive.md']
 function patchId(base, sha) {
   if (tryGit('cat-file', '-e', `${sha}^{commit}`) === null && tryGit('fetch', '-q', 'origin', sha) === null) return null
   const diff = tryGit('diff', '--binary', `${base}...${sha}`, '--', '.', ...STATUS)
@@ -165,9 +165,11 @@ function runGate(sha, base) {
 }
 
 // ---- after the merge ----------------------------------------------------------------------------
-/** Env files git ignores in a worktree that the parent checkout does not have an identical copy of. */
-const onlyCopies = (path, parent) => lines(tryGit('-C', path, 'ls-files', '-o', '-i', '--exclude-standard'))
-  .filter((f) => /^\.(env|dev\.vars)/.test(basename(f)) && !f.includes('node_modules/'))
+/** Ignored files that a build or install makes again. Anything else ignored may be someone's only copy. */
+const REMADE = /(^|\/)(node_modules|\.next|\.turbo|\.vercel|\.cache|\.venv|__pycache__|dist|build|out|coverage|test-results|playwright-report)(\/|$)|(^|\/)(\.DS_Store|next-env\.d\.ts|[^/]*\.(tsbuildinfo|pyc|log))$/
+/** Ignored files in a worktree that the parent checkout does not have an identical copy of. */
+const onlyCopies = (path, parent) => lines(tryGit('-C', path, '-c', 'core.quotePath=false', 'ls-files', '-o', '-i', '--exclude-standard'))
+  .filter((f) => !REMADE.test(f) && !lstatSync(join(path, f)).isSymbolicLink())
   .filter((f) => !existsSync(join(parent, f)) || !readFileSync(join(parent, f)).equals(readFileSync(join(path, f))))
 
 function cleanUp(pr) {
@@ -193,13 +195,14 @@ function cleanUp(pr) {
   const merged = new Map(JSON.parse(gh('pr', 'list', '--state', 'merged', '--limit', '200', '--json', 'headRefName,headRefOid')).map((p) => [p.headRefName, p.headRefOid]))
   if (!pr.keep) merged.set(pr.headRefName, pr.headRefOid)
   tryGit('worktree', 'prune')
+  let only
   for (const w of worktrees().slice(1)) {
     if (!w.branch || merged.get(w.branch) !== w.head || w.branch === main) continue
     if (realpathSync(w.path) === cwd) report.push(`this worktree (${w.path}) is merged: leave it and remove it from ${parent.path}`)
     else if (w.branch !== pr.headRefName) report.push(`${w.path} is merged too: remove it with /worktree-cleanup if nobody uses it`)
     else if (w.locked) report.push(`kept ${w.path}: locked by another session`)
     else if (status(w.path) !== '') report.push(`kept ${w.path}: merged, but it has uncommitted files`)
-    else if (onlyCopies(w.path, parent.path).length) report.push(`kept ${w.path}: ${onlyCopies(w.path, parent.path).join(', ')} may hold the only copy of a secret. Copy new keys to ${parent.path}, then remove it`)
+    else if ((only = onlyCopies(w.path, parent.path)).length) report.push(`kept ${w.path}: git ignores ${only.slice(0, 5).join(', ')}${only.length > 5 ? ` and ${only.length - 5} more` : ''}, and ${parent.path} has no such copy. Copy what matters there, then remove it`)
     else if (tryGit('worktree', 'remove', w.path) !== null) report.push(`removed worktree ${w.path}`)
   }
   const busy = new Set(worktrees().map((w) => w.branch))
@@ -250,7 +253,7 @@ function merge(number) {
   const repo = JSON.parse(gh('repo', 'view', '--json', 'nameWithOwner')).nameWithOwner
   const config = join(homedir(), '.claude/vstack.json')
   const userOnly = existsSync(config) ? JSON.parse(readFileSync(config, 'utf8')).userMergesOnly ?? [] : []
-  if (userOnly.some((r) => r.toLowerCase() === repo.toLowerCase())) refuse(`Only the user merges in ${repo} (~/.claude/vstack.json). Give them the PR and its preview link, and stop.`)
+  if (!flags.check && userOnly.some((r) => r.toLowerCase() === repo.toLowerCase())) refuse(`Only the user merges in ${repo} (~/.claude/vstack.json). Give them the PR and its preview link, and stop.`)
 
   const pr = loadPr(number)
   if (pr.state !== 'OPEN') refuse(`#${pr.number} is ${pr.state.toLowerCase()}.`)
@@ -267,13 +270,15 @@ function merge(number) {
   if (pr.mergeable === 'CONFLICTING') problems.push(`It conflicts with ${pr.baseRefName}. Merge ${pr.base} into the branch, resolve, and push.`)
   problems.push(...reviewProblems(pr, tier))
   if (tier === 'T2' && !flags.verify) problems.push('T2 needs --verify "<what will be checked in production after the merge>", or --verify "n/a: <why>".')
-  const red = (pr.statusCheckRollup ?? []).filter((c) => /^(FAILURE|ERROR|TIMED_OUT)$/.test(c.conclusion || c.state)).map((c) => c.name ?? c.context)
+  const checks = (re) => (pr.statusCheckRollup ?? []).filter((c) => re.test(c.conclusion || c.state || c.status)).map((c) => c.name ?? c.context)
+  const red = checks(/^(FAILURE|ERROR|TIMED_OUT|STARTUP_FAILURE|ACTION_REQUIRED)$/)
+  const pending = checks(/^(PENDING|EXPECTED|QUEUED|IN_PROGRESS|WAITING|REQUESTED)$/)
+  if (pending.length && !flags['ignore-checks']) problems.push(`Checks still running on GitHub: ${pending.join(', ')}. Wait for them, or pass --ignore-checks "<reason>".`)
   if (red.length && !flags['ignore-checks']) problems.push(`Failing checks on GitHub: ${red.join(', ')}. Fix them, or pass --ignore-checks "<reason>".`)
   if (problems.length) refuse(`#${pr.number} is ${tier} (${because.slice(0, 3).join(', ')}${because.length > 3 ? ', …' : ''}) and not ready:\n${problems.map((p) => `- ${p}`).join('\n')}\nDo not record a review that did not happen. If you cannot get one, stop and tell the user.`)
 
-  const gated = records(pr, 'gate').some((g) => g.sha === pr.headRefOid && g.pass === true)
-  if (flags.check) return console.log(`#${pr.number} is ${tier}. Reviews complete (${pr.reviewers.join(', ')}). Gate ${gated ? 'already green on this commit' : 'not yet run on this commit'}.`)
-  const gate = gated ? `Gate: PASS on \`${pr.headRefOid}\` (record above)` : runGate(pr.headRefOid, pr.base)
+  if (flags.check) return console.log(`#${pr.number} is ${tier}. Reviews complete (${pr.reviewers.join(', ')}). The gate runs when you merge.`)
+  const gate = runGate(pr.headRefOid, pr.base) // always: a comment that says it passed proves nothing
   // The gate takes minutes: look again for a new commit or verdict.
   const late = loadPr(number)
   if (late.headRefOid !== pr.headRefOid) refuse('Someone pushed to the PR while the gate ran. Run this again.')
@@ -281,8 +286,7 @@ function merge(number) {
   if (objections.length) refuse(`This changed while the gate ran:\n${objections.map((p) => `- ${p}`).join('\n')}`)
   const root = worktrees()[0].path // read now: cleanup may remove the directory we are in
   const body = ['### Vstack merge record', `Tier: ${tier}`, gate, `Reviews: ${pr.reviewers.join(', ')} (code by ${pr.producers.join(', ')})`,
-    flags.verify && `Check after merge: ${flags.verify}`, red.length && `Failing checks ignored (${red.join(', ')}): ${flags['ignore-checks']}`,
-    `<!-- vstack:gate ${JSON.stringify({ sha: pr.headRefOid, pass: true })} -->`].filter(Boolean).join('\n\n')
+    flags.verify && `Check after merge: ${flags.verify}`, red.length + pending.length && `Checks ignored (${[...red, ...pending].join(', ')}): ${flags['ignore-checks']}`].filter(Boolean).join('\n\n')
   run('gh', ['pr', 'comment', String(pr.number), '--body-file', '-'], { input: body })
   gh('pr', 'merge', String(pr.number), '--squash', '--match-head-commit', pr.headRefOid)
   console.log(`Merged #${pr.number} (${tier}): ${pr.title}`)

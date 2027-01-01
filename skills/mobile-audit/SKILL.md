@@ -29,7 +29,7 @@ Read-only by default. **No code edits unless the user says "self-heal"** — mat
 - **After a design review:** run immediately after `/plan-design-review` (plan-time critique) or a
   live `/browse` visual pass — the design review decides *what* it should look like; this verifies
   the rendered result holds up on mobile.
-- **Autonomously in the loop:** the Phase 4 pipeline tail runs this on `ui_scope` OR `www_scope`,
+- **Autonomously in the loop:** the QA tail runs this on changes to app UI or marketing pages,
   sequenced right after `/browse`.
 
 ## Instructions
@@ -37,11 +37,11 @@ Read-only by default. **No code edits unless the user says "self-heal"** — mat
 ### 1. Route discovery + per-route fan-out
 
 - Enumerate audit targets from the active profile's `code_paths`:
-  - **App / UI (`ui_scope`):** the profile's app-route glob (e.g. `**/page.tsx` under the UI globs) —
+  - **App / UI:** the profile's app-route glob (e.g. `**/page.tsx` under the UI globs) —
     prioritise split-screen + shell-heavy routes and any routes that own the mobile nav contract.
-  - **WWW (`www_scope`):** the profile's marketing-route glob — home, pricing, marketing routes.
+  - **WWW:** the profile's marketing-route glob — home, pricing, marketing routes.
   - When invoked with a specific route argument, scope to that route only.
-  - In the Phase 4 tail, scope to routes whose files appear in the branch diff first; add the shell
+  - In the QA tail, scope to routes whose files appear in the branch diff first; add the shell
     routes that own the mobile nav contract.
 - **Fan out one parallel sub-agent per significant route**. Use the Agent tool
   in a single parallel block (cap ~6–8 concurrent). Each sub-agent runs passes 2–5 **for its route

@@ -18,7 +18,8 @@ Agent tool, return `ESCALATION`.
   your own worktree. Those planning files live in the main checkout: use absolute paths, also for workers.
 - Never merge, set an epic to `completed`, create or unlock worktrees, sync issues to GitHub, switch the
   main checkout's branch, start another `track-lead`, or ask the user.
-- Take models and effort from `~/skills/_shared/models.md` and pass both on every generic launch.
+- Take models and effort from `~/skills/_shared/models.md` and pass both on every generic launch. In a T2
+  track one model writes all the code, or too few models are left to review it.
 - Return only when every agent you started has reported. End your turn to wait; do not poll.
 
 ## PHASE: plan
@@ -29,7 +30,7 @@ Agent tool, return `ESCALATION`.
 3. Each task lists `files:`, every path or glob it will create or change, tests included. The
    orchestrator compares these across tracks: a missing path becomes a merge conflict.
 4. Let as many tasks as possible run together; put a shared type or schema first.
-5. Run `fleet-plan.py <epic>`. Then have one `general-purpose` agent on a different model check the plan
+5. Run `scripts/fleet-plan.py <epic>`. Then have one `general-purpose` agent on a different model check the plan
    once, read-only: outcome, `files:`, dependencies, and whether each task can be verified.
 
 More than 10 tasks: write no task files; return `ESCALATION` with a proposed split.
@@ -46,7 +47,7 @@ shared: <files, schema or APIs other tracks may need, with your suggested fix, o
 Use this instead of `execute.md`. Only you edit the task files and `epic.md`.
 
 1. In your worktree, confirm the branch and install dependencies. Set the epic to `in-progress`.
-2. Start every ready task in one message, up to your worker budget (reviewers count too): one
+2. Start every ready task in one message and set it to `in-progress` (a resume depends on that), up to your worker budget (reviewers count too): one
    `general-purpose` worker per task. Tasks running together must not share files.
 
    ```text
@@ -63,10 +64,11 @@ Use this instead of `execute.md`. Only you edit the task files and `epic.md`.
 3. As each worker finishes, check that its diff stayed inside `files:`, close the task, and start what is
    now free. If it fails twice, re-plan the task or raise its model one tier. If it needs a file of
    another track, return `ESCALATION`.
-4. When all tasks are closed, run the full gate, push, and open the PR. With a `Roadmap slice`, end its title
+4. When all tasks are closed, run the full gate, push, and open the PR with a `Closes #<N>` line per task
+   issue (`sync.md`, "Merging an Epic"). With a `Roadmap slice`, end its title
    with `(slice 7.1)` and name no other; with `none`, name no slice. Never edit the roadmap file.
-5. Get the reviews from the table in `models.md`, by the model that wrote the code; if several did, each
-   one's files get their own row. Blocking means wrong behaviour, a broken rule of the repo, or a PRD
+5. Get the reviews from the table in `models.md`. No reviewer may run on any model that wrote code in the PR.
+   Launch them read-only, and have them mark each finding blocking or not. Blocking means wrong behaviour, a broken rule of the repo, or a PRD
    requirement that is missing or untested. Send blockers back to the worker with `SendMessage`, and let
    the same reviewer check the fix. List the rest in the PR. Record each verdict with `vstack review`, and
    run `vstack merge <pr> --check` (T2: with `--verify`) until nothing is missing. Stop before the merge.

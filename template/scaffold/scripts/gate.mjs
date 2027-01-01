@@ -1,5 +1,5 @@
 // The local gate: `npm run gate`. It runs the steps below in order and stops at the first failure.
-// `vstack merge` runs it on the PR's head commit and posts the result, so there is no paid CI.
+// `vstack merge` always runs it itself on the PR's head commit, so there is no paid CI.
 // Add project checks before `build`, as [npm script, label]; cheap checks first.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { tierOf } from './tiers.mjs'
@@ -12,6 +12,8 @@ const STEPS = [
 ]
 
 const git = (...args) => { try { return execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null } }
+// Untracked files can make a commit pass that is broken without them. Look before the build writes any.
+const untracked = (git('ls-files', '-o', '--exclude-standard') ?? '').split('\n').filter(Boolean)
 const results = []
 for (const [script, label] of STEPS) {
   console.log(`\n── gate: ${label} (npm run ${script}) ──`)
@@ -22,10 +24,10 @@ for (const [script, label] of STEPS) {
 }
 
 const sha = git('rev-parse', 'HEAD')
-// Edits to tracked files mean that what ran is not what the commit contains. Untracked files are fine.
+// Edits to tracked files mean that what ran is not what the commit contains.
 const dirty = git('status', '--porcelain', '--untracked-files=no') !== ''
 const failed = results.find((r) => !r.ok)
-const pass = !failed && !dirty && sha !== null
+const pass = !failed && !dirty && !untracked.length && sha !== null
 let tier = null
 try { tier = tierOf('origin/main', 'HEAD').tier } catch { /* no remote yet */ }
 
@@ -36,7 +38,8 @@ console.log(`
 | Step | Result | Time |
 | --- | --- | --- |
 ${results.map((r) => `| ${r.label} (\`${r.script}\`) | ${r.ok ? 'pass' : 'FAIL'} | ${r.s}s |`).join('\n')}
-${pass ? `\n<!-- vstack:gate ${JSON.stringify({ sha, pass })} -->\n` : ''}`)
+`)
 if (failed) console.error(`gate: "${failed.label}" failed. Fix it, commit, and run \`npm run gate\` again.`)
 else if (dirty) console.error('gate: the checks pass, but tracked files have uncommitted changes, so this says nothing about the commit. Commit them and run it again.')
+else if (untracked.length) console.error(`gate: the checks pass, but the commit may be broken without these untracked files. Commit, ignore or move them, then run it again:\n${untracked.slice(0, 10).join('\n')}`)
 process.exit(pass ? 0 : 1)

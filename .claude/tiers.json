@@ -1,0 +1,5 @@
+{
+  "T2": ["bin/**", "hooks/**", "githooks/**", "install.sh", "skills/bin/**", "template/scaffold/scripts/**", "template/bootstrap.sh", ".claude/tiers.json"],
+  "T0": ["docs/**", "**/*.md", "**/*.test.*", "**/test_*.py"],
+  "gate": "bash skills/bin/skills-lint.sh && git ls-files '*.sh' | while read -r f; do bash -n \"$f\" || exit 1; done && node --test bin/*.test.mjs hooks/*.test.mjs template/*.test.mjs && for t in skills/bin/test_usage_wakeup.py orchestrator/ccpm/references/scripts/test_*.py; do python3 \"$t\" || exit 1; done"
+}
