@@ -26,7 +26,6 @@ check. See `~/vstack/orchestrator/ccpm/SKILL.md`.
 
 ## Roadmap (optional)
 
-If you wire the terminal gantt, `ccpm`'s `roadmap-init.sh` creates a GitHub Project + Start/Target
-date fields and writes `.claude/roadmap.json` (an **account-specific, generated** id cache —
-**gitignore it**: `/.claude/roadmap.json`). `project` OAuth scope required
-(`gh auth refresh -s project --hostname github.com`, interactive — run in a real terminal).
+A plan with several phases gets a gantt in the README and in `/sync`, drawn from the plan file and its
+pull requests. `/implement` sets it up (`~/skills/_shared/phased-plan.md`); its local settings live in
+`.claude/roadmap.json`, which is gitignored.

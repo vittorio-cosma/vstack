@@ -57,6 +57,7 @@ github: (will be set on sync)
 depends_on: []
 parallel: true
 conflicts_with: []
+files: []
 ---
 
 # Task: <Task Title>
@@ -105,4 +106,6 @@ Estimated total effort: N hours
 - `depends_on` lists task numbers that must complete before this task can start.
 - `parallel: true` means the task can run concurrently with others it doesn't conflict with.
 - `conflicts_with` lists tasks that touch the same files — these cannot run in parallel.
+- `parallel: false` means the task must run alone in its epic. A task that only waits for others keeps `true` and uses `depends_on`.
+- `files` lists every path or glob the task creates or changes. `fleet-plan.py` uses it to find clashes between epics.
 - Circular dependencies are an error — check before finalizing.

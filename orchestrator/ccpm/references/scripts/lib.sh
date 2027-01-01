@@ -39,9 +39,16 @@ frontmatter_field() {
 }
 
 # Read a list frontmatter field as space-separated values.
-# Handles [1, 2], ["1", "2"] and [#1, #2].
+# Handles [1, 2], ["1", "2"], [#1, #2], lists wrapped over lines, "- 1" lines and "# comments".
 frontmatter_list() {
-  frontmatter_field "$1" "$2" | tr -d '[]"#'"'" | tr ',' ' ' | xargs
+  awk -v key="$2:" '
+    $0 == "---" { if (NR > 1) exit; next }
+    index($0, key) == 1 { on = 1; print substr($0, length(key) + 1); next }
+    on && /^[ \t]*-[ \t]/ { sub(/^[ \t]*-/, ""); print; next }
+    on && /^([ \t]|\])/ { print; next }
+    on && /^[ \t]*(#|$)/ { next }
+    on { exit }
+  ' "$1" | sed -E 's/(^|[[:space:]])#[[:space:]].*//' | tr -d '[]"#'"'" | tr ',\n' '  ' | xargs
 }
 
 # True if a task status means done.
@@ -52,8 +59,19 @@ is_done_status() {
   return 1
 }
 
+# True if an epic is completed or archived.
+epic_landed() {
+  local epic_file=".claude/epics/$1/epic.md"
+  if [ -f "$epic_file" ]; then
+    is_done_status "$(frontmatter_field "$epic_file" status)"
+  else
+    [ -d ".claude/epics/archived/$1" ] || [ -d ".claude/epics/archive/$1" ]
+  fi
+}
+
 # Print the dependencies of a task that are not done yet.
 # A dependency with no task file counts as not done.
+# Epics named in the epic's depends_on_epics count too, printed as epic:<name>.
 unmet_deps() {
   local task_file="$1" epic_dir dep dep_file dep_status out=""
   epic_dir=$(dirname "$task_file")
@@ -66,6 +84,11 @@ unmet_deps() {
       out="$out $dep"
     fi
   done
+  if [ -f "$epic_dir/epic.md" ]; then
+    for dep in $(frontmatter_list "$epic_dir/epic.md" depends_on_epics); do
+      epic_landed "$dep" || out="$out epic:$dep"
+    done
+  fi
   echo "$out" | xargs
 }
 
