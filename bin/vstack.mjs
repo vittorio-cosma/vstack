@@ -51,7 +51,7 @@ const heavy = (id) => {
   return name === 'opus' ? version >= 5.05 : ['fable', 'mythos'].includes(name) && version >= 5
 }
 /** Models named in Co-Authored-By trailers, e.g. "Claude Opus 5.6 (1M context)" -> claude-opus-5-6. */
-const producersOf = (text) =>
+const modelsIn = (text) =>
   [...new Set([...text.matchAll(/^co-authored-by:\s*claude ([a-z]+) (\d+(?:\.\d+)?)/gim)].map((m) => `claude-${m[1]}-${m[2]}`.toLowerCase().replace('.', '-')))]
 
 // ---- records on the PR --------------------------------------------------------------------------
@@ -65,6 +65,12 @@ function records(pr, kind) {
 }
 // Status files that /update-state edits after review; changing them does not void a review.
 const STATUS = [':(exclude)master-state.md', ':(exclude)docs/architecture/master-state.md', ':(exclude)TODOS.md', ':(exclude)TODOS-archive.md']
+/** False for a commit of only status files and for a merge without hand-made changes: neither makes its model an author. */
+function wroteCode(sha) {
+  const merge = lines(tryGit('rev-list', '--no-walk', '--min-parents=2', sha)).length > 0
+  const files = merge ? tryGit('show', '--remerge-diff', '--format=', '--name-only', sha) : tryGit('show', '--format=', '--name-only', sha, '--', '.', ...STATUS)
+  return files !== '' // null: git could not tell, so count it
+}
 function patchId(base, sha) {
   if (tryGit('cat-file', '-e', `${sha}^{commit}`) === null && tryGit('fetch', '-q', 'origin', sha) === null) return null
   const diff = tryGit('diff', '--binary', `${base}...${sha}`, '--', '.', ...STATUS)
@@ -82,7 +88,7 @@ function loadPr(number) {
   if (tryGit('fetch', '-q', 'origin', pr.baseRefName) === null) refuse('Cannot reach the git remote.')
   if (tryGit('cat-file', '-e', `${pr.headRefOid}^{commit}`) === null) git('fetch', '-q', 'origin', `refs/pull/${pr.number}/head`)
   const named = flags.producer ? flags.producer.split(',').map((p) => (p === 'human' ? p : exactId(p))) : []
-  pr.producers = [...new Set([...producersOf(pr.commits.map((c) => c.messageBody).join('\n')), ...named])]
+  pr.producers = [...new Set([...modelsIn(pr.commits.filter((c) => wroteCode(c.oid)).map((c) => c.messageBody).join('\n')), ...named])]
   pr.base = `origin/${pr.baseRefName}`
   return pr
 }
@@ -168,9 +174,12 @@ function runGate(sha, base) {
 /** Ignored files that a build or install makes again. Anything else ignored may be someone's only copy. */
 const REMADE = /(^|\/)(node_modules|\.next|\.turbo|\.vercel|\.cache|\.venv|__pycache__|dist|build|out|coverage|test-results|playwright-report)(\/|$)|(^|\/)(\.DS_Store|next-env\.d\.ts|[^/]*\.(tsbuildinfo|pyc|log))$/
 /** Ignored files in a worktree that the parent checkout does not have an identical copy of. */
-const onlyCopies = (path, parent) => lines(tryGit('-C', path, '-c', 'core.quotePath=false', 'ls-files', '-o', '-i', '--exclude-standard'))
-  .filter((f) => !REMADE.test(f) && !lstatSync(join(path, f)).isSymbolicLink())
-  .filter((f) => !existsSync(join(parent, f)) || !readFileSync(join(parent, f)).equals(readFileSync(join(path, f))))
+const onlyCopies = (path, parent) => (tryGit('-C', path, 'ls-files', '-z', '-o', '-i', '--exclude-standard') ?? '').split('\0').filter((f) => {
+  if (!f || REMADE.test(f)) return false
+  try {
+    return !lstatSync(join(path, f)).isSymbolicLink() && !readFileSync(join(parent, f)).equals(readFileSync(join(path, f)))
+  } catch { return true } // not in the parent, or a nested repo
+})
 
 function cleanUp(pr) {
   const report = []
@@ -271,7 +280,7 @@ function merge(number) {
   problems.push(...reviewProblems(pr, tier))
   if (tier === 'T2' && !flags.verify) problems.push('T2 needs --verify "<what will be checked in production after the merge>", or --verify "n/a: <why>".')
   const checks = (re) => (pr.statusCheckRollup ?? []).filter((c) => re.test(c.conclusion || c.state || c.status)).map((c) => c.name ?? c.context)
-  const red = checks(/^(FAILURE|ERROR|TIMED_OUT|STARTUP_FAILURE|ACTION_REQUIRED)$/)
+  const red = checks(/^(FAILURE|ERROR|TIMED_OUT|STARTUP_FAILURE|ACTION_REQUIRED|CANCELLED|STALE)$/)
   const pending = checks(/^(PENDING|EXPECTED|QUEUED|IN_PROGRESS|WAITING|REQUESTED)$/)
   if (pending.length && !flags['ignore-checks']) problems.push(`Checks still running on GitHub: ${pending.join(', ')}. Wait for them, or pass --ignore-checks "<reason>".`)
   if (red.length && !flags['ignore-checks']) problems.push(`Failing checks on GitHub: ${red.join(', ')}. Fix them, or pass --ignore-checks "<reason>".`)
