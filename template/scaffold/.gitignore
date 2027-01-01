@@ -7,7 +7,7 @@ node_modules/
 # Claude Code session worktrees — full checkouts, never commit
 /.claude/worktrees/
 
-# Vstack roadmap: generated, account-specific GitHub Project id cache (regenerable via ccpm roadmap-init.sh)
+# Vstack roadmap: local settings, written by ccpm's roadmap-init.sh
 /.claude/roadmap.json
 
 # Finder litter

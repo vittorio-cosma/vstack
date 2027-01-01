@@ -55,6 +55,8 @@ Follow **`~/skills/_shared/plan-grounding.md`** for doc routing and Doc delta ou
 - **`### Step-by-step checklist`** — ordered, specific, testable; per-slice QA chain for high-risk slices per `~/skills/_shared/workflow-qa-chain.md`
 - **`### Plain-language explanation`** — follows `/explain` style (process first, minimal jargon)
 
+**Phased work** (two or more phases, each with its own PRs, or 3 or more PRs in a repo that already has a roadmap chart): write the phases in the format of **`~/skills/_shared/phased-plan.md`**, so the repo gets a roadmap chart. Smaller plans skip it.
+
 Plan is written to `.cursor/plans/<slug>.plan.md`. Returns `PLAN_READY`.
 
 **If docs_only: yes** — plan-runner-agent produces a lightweight checklist; skip Phases 2 reviews except `eng-reviewer`. Proceed directly to approval gate.
@@ -116,6 +118,7 @@ After `REVIEW_COMPLETE`, halt and present:
 PLAN_READY_FOR_APPROVAL
 plan_path: .cursor/plans/<slug>.plan.md
 reviewers_run: <comma-sep, in order>
+roadmap: none | <roadmap file>
 net_recommendation: proceed | hold | revise_scope
 escalations_deferred:
 - <item the user decides>
@@ -124,6 +127,8 @@ escalations_deferred:
 Then:
 > Reply **approve** (or "go ahead") and run **`/implement`** to execute the plan.
 > If you want changes, tell me what to adjust.
+
+For a phased plan, also say what approval sets up: the phases go into the repo's roadmap file and, the first time, the repo gets a chart in its README.
 
 **Do not write or modify any product code until the user approves.**
 
@@ -164,6 +169,7 @@ Then:
 | Doc / skill | Role |
 |-------------|------|
 | `~/skills/_shared/plan-grounding.md` | Doc router, Doc delta contract, shipping rules |
+| `~/skills/_shared/phased-plan.md` | Phase format and roadmap chart for multi-phase plans |
 | `~/skills/agents/plan-runner-agent.md` | Phase 1 — produces plan artifact |
 | `~/skills/agents/plan-agent.md` | Phase 2 sequential orchestrator |
 | `~/skills/teams/SKILL.md` | Phase 2 parallel orchestrator (`/plan /teams`) |

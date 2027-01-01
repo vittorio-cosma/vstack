@@ -74,7 +74,7 @@ gh pr list --head "$(git branch --show-current)" --state open --json number,titl
 | Branch | `feat/*`, `fix/*`, or `chore/*` |
 | PR state | Exactly one sensible **open** PR for this head (or user-named PR matches) |
 | Scope | `git diff main...HEAD` contains **only** this task’s files/themes |
-| Title/body | PR title (and body if present) still describe that diff |
+| Title/body | PR title (and body if present) still describe that diff; in a phased plan the title names its slice, e.g. `(slice 1.1)` (**`phased-plan.md`**) |
 | Session | User did **not** start an unrelated feature this session |
 | History | No unrelated commits already on the branch |
 

@@ -160,6 +160,7 @@ block). You never invoke them with a slash. Model pins and effort are canonical 
 
 | Agent | Tier | Dispatched by | Role |
 |-------|-------|---------------|------|
+| `track-lead` | heavy | L0 orchestrator | Sub-orchestrator for one track when several run in parallel: plans the epic, then runs its workers and reviewers to a merge-ready PR. Contract: `ccpm/references/fleet.md`. |
 | `plan-agent` | mid | `/plan` | Phase 0–2 orchestrator: classify `SCOPE_STATE` → `plan-runner-agent` → `plan-review-agent` per reviewer. |
 | `plan-runner-agent` | heavy | `plan-agent` | Phase 1: runs the `/plan` steps to produce an approval-ready plan; returns `PLAN_READY`. |
 | `plan-review-agent` | mid | `plan-agent`, `/review` | Phase 2: runs one/more plan-review lenses sequentially; returns `REVIEW_COMPLETE`/`ESCALATION`. |
@@ -168,6 +169,7 @@ block). You never invoke them with a slash. Model pins and effort are canonical 
 | `build-test-agent` | mid | `implement-agent` | Owns the autonomous QA loop (≤3 self-heal cycles) → validator → triage → docs → E2E → PR. |
 | `adversarial-validator` | heavy | `/validate`, `build-test-agent` | **Adversarial red-team QA** — the worker behind `/validate` (build gate, compliance audit, blast radius, migration sync, regressions). |
 | `post-validate-triage` | heavy | `/validate`, `/review`, `build-test-agent` | Consumes the red-team report → severity triage, ordered fixes, ship/merge gate, plain-language summary; mandates `/self-heal` when it applies. |
+| `second-voice-reviewer` | alt-voice | `/review`, `/merge` | Second adversarial round on T2 merges, on a different model version from the heavy tier. Read-only; returns SHIP/NO-SHIP. |
 | `self-heal-agent` | mid | `/self-heal`, `build-test-agent` | Applies top 1–3 fixes, re-builds (≤3 attempts), returns without re-validating. |
 | `documentation-steward` | mid | `/implement`, `/update-state` | Updates master-state/architecture/runbooks to prevent doc drift. Caller must verify its edits. |
 | `pr-agent` | mid | `build-test-agent`, `/push` | Commits scoped changes → migration-collision check → push → `gh pr create`; returns PR URL. |
@@ -176,7 +178,7 @@ block). You never invoke them with a slash. Model pins and effort are canonical 
 | `learning-agent` | mid | L0 orchestrator | 🟣 **Meta-agent.** Memory writer: distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`), not CLAUDE.md. Fired weekly + after any epic closes; corrections immediately. |
 
 > 🟣 **Meta-agents report to L0**, not to a pipeline skill — the orchestrator fires them, they don't
-> sit in the `/implement` or `/review` chains. The **usage pacer** is an L0 *function*, not an agent
+> sit in the `/implement` or `/review` chains. The **usage pacer** is a script plus L0 judgment, not an agent
 > (no row, no pin) — contract in `_shared/usage-pacer.md`.
 
 ---
@@ -215,7 +217,7 @@ Normative state machine: **`~/skills/_shared/workflow-harness.md`**; QA chain: *
 | `git-shipping-hygiene.md` / `pr-reconcile.md` / `push-cadence.md` | Merge/push/PR contracts. |
 | `migration-remote-sync.md` | Migration ↔ remote DB sync (🟠). |
 | `models.md` | **Canonical AI-model IDs** + per-agent tiers + changelog — owned by the `model-policy-agent`; lint reads it as the allow-list. |
-| `usage-pacer.md` | The L0 orchestrator's fleet-pacing function — rolling-window budget, shrink/defer/queue levers, never the separately-billed API. |
+| `usage-pacer.md` | Usage pacer — rolling-window budget, session priorities, parking and wake-up after a limit, never the separately-billed API. |
 | `project-state.md` | Master-state read/write contract for `/sync` + `/update-state`. |
 | `handoff-inbox.md` | Carry-forward "baton" contract — per-branch append-only notes; `/update-state` writes, `/sync` reads, `/merge` resolves on exact key. |
 | `vstack-layer.md` | The Vstack skill layer: old freeze superseded, self-contained ports, model-invocation law, moving pieces. |

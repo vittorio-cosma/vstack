@@ -29,7 +29,7 @@ while IFS= read -r task_file; do
   echo "⏸️ Task #$task_num - $task_name"
   echo "   Epic: $epic_name"
   echo "   Depends on: [$(frontmatter_list "$task_file" depends_on)]"
-  echo "   Waiting for: $(echo "$open_deps" | sed 's/[^ ]*/#&/g')"
+  echo "   Waiting for: $(echo "$open_deps" | sed -E 's/(^| )([0-9])/\1#\2/g')"
   echo ""
   ((found++))
 done < <(list_task_files)

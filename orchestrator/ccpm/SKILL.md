@@ -1,6 +1,6 @@
 ---
 name: ccpm
-description: "CCPM - spec-driven project management: PRD → Epic → GitHub Issues → parallel agents → shipped code. Use this skill for anything in the software delivery lifecycle: writing a PRD ('write a PRD for X', 'let's plan X', 'scope this out'), parsing a PRD into an epic, decomposing an epic into tasks, syncing to GitHub ('sync the X epic', 'push tasks to github'), starting work on an issue ('start working on issue N', 'let's work on issue N'), analyzing parallel work streams, running standups ('standup', 'run the standup'), checking status ('what's next', 'what's blocked', 'what are we working on'), closing issues, or merging an epic. Use ccpm any time the user is talking about shipping a feature, managing work, or tracking progress — even if they don't say 'ccpm' or 'PRD'. Do NOT use for: debugging code, writing tests, reviewing PRs, or raw GitHub issue/PR operations with no delivery context."
+description: "CCPM - spec-driven project management: PRD → Epic → GitHub Issues → parallel agents → shipped code. Use this skill for anything in the software delivery lifecycle: writing a PRD ('write a PRD for X', 'let's plan X', 'scope this out'), parsing a PRD into an epic, decomposing an epic into tasks, syncing to GitHub ('sync the X epic', 'push tasks to github'), starting work on an issue ('start working on issue N', 'let's work on issue N'), analyzing parallel work streams, running standups ('standup', 'run the standup'), checking status ('what's next', 'what's blocked', 'what are we working on'), closing issues, merging an epic, or running several tasks or features at once ('do these in parallel', a list of unrelated requests). Use ccpm any time the user is talking about shipping a feature, managing work, or tracking progress — even if they don't say 'ccpm' or 'PRD'. Do NOT use for: debugging code, writing tests, reviewing PRs, or raw GitHub issue/PR operations with no delivery context."
 ---
 
 # CCPM - Claude Code Project Manager
@@ -38,7 +38,7 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 ### 3. Sync — Push to GitHub
 **When**: Local epic/tasks need to become GitHub issues, progress needs to be posted as comments, or a bug is found and needs a linked issue created.
 **Read**: `references/sync.md`
-**Covers**: Epic sync (epic + tasks → GitHub issues), issue sync (progress comments), closing issues/epics, bug reporting against completed issues, and **roadmap wiring** (enrolling epics on the GitHub Project with Start/Target dates for the gantt — one-time setup + per-epic enrollment in `references/sync.md`).
+**Covers**: Epic sync (epic + tasks → GitHub issues), issue sync (progress comments), closing issues/epics, bug reporting against completed issues, and the **roadmap chart** drawn from a plan file and its PRs (`references/sync.md`).
 
 ### 4. Execute — Start building
 **When**: User wants to start working on one or more GitHub issues with parallel agents.
@@ -49,6 +49,11 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 **When**: User asks for status, standup report, what's blocked, what's next, or needs to validate state.
 **Read**: `references/track.md`
 **Covers**: Status, standup, search, in-progress, next priority, blocked items, validation.
+
+### Several tasks at once — the fleet
+**When**: The request holds two or more pieces that could each ship on their own, or the user hands over more work while an epic is running.
+**Read**: `references/fleet.md`
+**Covers**: Splitting work into tracks, one `track-lead` sub-orchestrator per track planning at the same time, checking the plans for clashes, sharing the worker budget, landing PRs one at a time.
 
 ---
 
@@ -61,11 +66,11 @@ they do not sit in the worker/review chains. Defined in `~/skills` (this repo's 
 |------|------------|------------------|
 | **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Cost/quality governor; owns `~/skills/_shared/models.md` + its changelog. Optimises tiers down, bumps up on the review ledger, enforces the model invariants. | After an epic closes, on a sustained review-ledger signal, or when a model ID changes. |
 | **learning agent** (`~/skills/agents/learning-agent.md`) | Memory writer; distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`) — never CLAUDE.md. Digest comes back to L0 so lessons change routing. | Weekly and after any epic closes; **an operator correction immediately** (it outranks everything). |
-| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | An L0 *function*, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
+| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | A script plus L0 judgment, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows and wakes parked sessions after a reset. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
 
 Model assignments for the two agents live in `~/skills/_shared/models.md` (mid tier), validated by
 `skills-lint`. Hard invariants L0 never breaks: a reviewer never runs on the producer's model; T2
-keeps a heavy-tier floor; L0 itself is never downgraded; subscription compute only.
+keeps a heavy-tier floor; L0 itself runs on Opus or Sonnet; subscription compute only.
 
 ---
 
@@ -86,9 +91,10 @@ For deterministic operations — anything that reads and reports without needing
 | What's in progress | `bash references/scripts/in-progress.sh` |
 | What's next | `bash references/scripts/next.sh` |
 | What's blocked | `bash references/scripts/blocked.sh` |
+| Plan several epics together (waves, clashes) | `python3 references/scripts/fleet-plan.py` |
 | Validate project state | `bash references/scripts/validate.sh` |
 | Render the roadmap/gantt | `bash references/scripts/roadmap.sh` |
-| Bootstrap the roadmap Project (one-time) | `bash references/scripts/roadmap-init.sh` |
+| Set up the roadmap chart (one-time) | `ROADMAP_PLAN=<plan file> bash references/scripts/roadmap-init.sh` |
 
 Use the LLM for work that requires reasoning: writing PRDs, analyzing parallelism, launching agents, synthesizing updates.
 
@@ -101,6 +107,7 @@ Plan a feature:     "I want to build X" or "create a PRD for X"
 Parse to epic:      "turn the X PRD into an epic"
 Decompose:          "break down the X epic into tasks"
 Sync to GitHub:     "push the X epic to GitHub"
+Several at once:    "build X, fix Y and add Z" → parallel tracks (references/fleet.md)
 Start an issue:     "start working on issue 42"
 Check status:       "what's our status" / "standup"
 See the roadmap:    "/sync" (gantt opens the report) or "show the roadmap"
