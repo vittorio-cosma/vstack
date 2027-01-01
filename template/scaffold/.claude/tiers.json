@@ -1,0 +1,5 @@
+{
+  "T2": ["lib/auth/**", "lib/billing/**", "lib/connectors/**", "middleware.ts", "proxy.ts", ".claude/tiers.json"],
+  "T1": ["app/**", "components/**", "lib/**", "scripts/**"],
+  "T0": ["docs/**", "**/*.md", "**/__tests__/**", "**/*.test.*"]
+}
