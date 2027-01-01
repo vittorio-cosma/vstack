@@ -62,7 +62,7 @@ Use this instead of `execute.md`. Only you edit the task files and `epic.md`.
 
    Once a GitHub issue exists, commit messages start with `Issue #<N>:` instead.
 3. As each worker finishes, check that its diff stayed inside `files:`, close the task, and start what is
-   now free. If it fails twice, re-plan the task or raise its model one tier. If it needs a file of
+   now free. If it fails twice, re-plan the task or, below T2, raise its model one tier. If it needs a file of
    another track, return `ESCALATION`.
 4. When all tasks are closed, run the full gate, push, and open the PR with a `Closes #<N>` line per task
    issue (`sync.md`, "Merging an Epic"). With a `Roadmap slice`, end its title
