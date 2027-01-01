@@ -57,7 +57,7 @@ test('T0: one review by another model, then it lands and cleans up', () => {
   review(SONNET)
   sh('echo junk > notes.txt')
   const out = merges(['merge', '1'])
-  assert.match(state()[0].comments.at(-1).body, /Gate: PASS[\s\S]*vstack:gate/)
+  assert.match(state()[0].comments.at(-1).body, /Gate: PASS/)
   assert.equal(sh('git branch --format="%(refname:short)"'), 'main', out)
   assert.equal(sh('git rev-parse main'), sh('git rev-parse origin/main'))
   assert.equal(sh('git ls-remote --heads origin | wc -l').trim(), '1')
@@ -263,7 +263,8 @@ test('a PR cannot replace the gate it has to pass', () => {
   pr('lib/u.js')
   sh(`echo '// BROKEN' >> lib/u.js && echo '{"T0":["**/*.md"],"gate":"true"}' > .claude/tiers.json && git commit -qam x && git push -q`)
   review(SONNET)
-  refuses(['merge', '1'], /gate is red/)
+  review(FABLE)
+  refuses(['merge', '1', '--verify', 'n/a: test'], /gate is red/)
 })
 
 test('the PR that adds the first tier map is judged by the defaults too', () => {
@@ -303,6 +304,50 @@ test('cleanup keeps the only copy of an env file, and other sessions\' worktrees
     assert.ok(r.ok, r.out)
     return vstack(['merge', '2']).out
   }
-  assert.match(second('echo KEY=1 > y/.env.local'), /kept .*\/y: \.env\.local may hold the only copy/)
+  assert.match(second('echo KEY=1 > y/.env.local'), /kept .*\/y: git ignores \.env\.local, and/)
   assert.equal(sh('cat y/.env.local'), 'KEY=1')
+})
+
+test('cleanup keeps ignored notes, and removes a worktree with only build output', () => {
+  sh("printf 'scratch/\\nnode_modules/\\n' > .gitignore && git add .gitignore && git commit -qm ignore && git push -q")
+  pr('docs/a.md')
+  review(SONNET)
+  sh('git switch -q main && git worktree add -q w feat/x && mkdir w/scratch w/node_modules && echo plan > w/scratch/plan.txt && echo x > w/node_modules/a.js')
+  assert.match(merges(['merge', '1']), /kept .*\/w: git ignores scratch\/plan\.txt, and/)
+  assert.equal(sh('cat w/scratch/plan.txt'), 'plan')
+})
+
+test('cleanup removes a worktree with only build output', () => {
+  sh('echo node_modules/ > .gitignore && git add .gitignore && git commit -qm ignore && git push -q')
+  pr('docs/a.md')
+  review(SONNET)
+  sh('git switch -q main && git worktree add -q w feat/x && mkdir w/node_modules && echo x > w/node_modules/a.js')
+  assert.match(merges(['merge', '1']), /removed worktree .*\/w/)
+})
+
+test('a comment that says the gate passed proves nothing', () => {
+  pr('lib/u.js')
+  sh(`echo '// BROKEN' >> lib/u.js && git commit -qam broken && git push -q`)
+  review(SONNET)
+  sh(`gh pr comment 1 --body '<!-- vstack:gate {"sha":"'$(git rev-parse HEAD)'","pass":true} -->'`)
+  refuses(['merge', '1'], /gate is red/)
+})
+
+test('changing the gate is T2; adding a dependency is not', () => {
+  pr('lib/u.js')
+  sh(`echo '{"scripts":{"gate":"! grep -rq BROKEN lib"},"dependencies":{}}' > package.json && git commit -qam dep && git push -q`)
+  assert.match(vstack(['tier', 'origin/main']).out, /^T1/)
+  sh(`echo '{"scripts":{"gate":"true"}}' > package.json && git commit -qam weaker && git push -q`)
+  refuses(['merge', '1'], /is T2 \(package\.json \(scripts\)\)/)
+})
+
+test('checks that are still running on GitHub block', () => {
+  pr('lib/u.js')
+  review(SONNET)
+  edit(([p]) => { p.statusCheckRollup = [{ name: 'preview', status: 'IN_PROGRESS', conclusion: '' }] })
+  refuses(['merge', '1'], /still running on GitHub: preview/)
+  edit(([p]) => { p.statusCheckRollup = [{ name: 'preview', status: 'COMPLETED', conclusion: 'STARTUP_FAILURE' }] })
+  refuses(['merge', '1'], /Failing checks on GitHub: preview/)
+  edit(([p]) => { p.statusCheckRollup = [{ name: 'preview', status: 'COMPLETED', conclusion: 'SUCCESS' }] })
+  merges(['merge', '1'])
 })

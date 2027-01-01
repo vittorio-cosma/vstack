@@ -56,6 +56,7 @@ export function before(command, cwd) {
   const added = [] // files staged, as absolute paths
   const written = [] // files a redirection wrote to
   let addedTracked = false // git add -u
+  const joined = [] // other work brought into a branch: { root, branch, args for git that list its files }
   const at = follow(cwd)
   for (const cmd of parse(command)) {
     const { env, argv, out } = cmd
@@ -116,7 +117,12 @@ export function before(command, cwd) {
       }
     }
 
-    if (sub === 'push') {
+    if (['merge', 'rebase', 'reset', 'cherry-pick', 'pull'].includes(sub)) {
+      const branch = switched.get(root) ?? git(dir, 'branch', '--show-current')
+      for (const ref of sub === 'pull' ? paths.slice(1).map((r) => `origin/${r}`) : paths) joined.push({ root, branch, pick: sub === 'cherry-pick', ref })
+    }
+
+    if (sub === 'push' && !flags.some((f) => /^(-n|--dry-run)$/.test(f))) {
       const main = defaultBranch(dir)
       const refs = paths.slice(1)
       const branch = switched.get(root) ?? git(dir, 'branch', '--show-current')
@@ -126,6 +132,18 @@ export function before(command, cwd) {
       const remove = flags.some((f) => /^(-d|--delete)$/.test(f)) || refs.some((r) => r.startsWith(':'))
       if ((force || lease || remove) && dst.includes(main)) return `Never rewrite or delete \`${main}\` on the remote. To undo something there, revert it in a new PR.`
       if (force) return 'Use `git push --force-with-lease`, so you cannot overwrite commits someone else pushed.'
+      const at = `origin/${main}` // absent on the first push of a new repo: nothing to compare with
+      const from = flags.includes('--all') || flags.includes('--branches') ? main
+        : refs.length ? refs[dst.indexOf(main)]?.split(':')[0].replace(/^HEAD$/, branch) : branch
+      if ((dst.includes(main) || from === main) && env.VSTACK_ALLOW_MAIN !== '1' && git(dir, 'rev-parse', '-q', '--verify', at) !== null) {
+        const changed = (ref) => lines(git(root, '-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', `${at}...${ref}`))
+        const files = [...changed(git(dir, 'rev-parse', '-q', '--verify', from) ?? 'HEAD'), ...joined.filter((j) => j.root === root && j.branch === from)
+          .flatMap((j) => (j.pick ? lines(git(root, 'show', '--format=', '--name-only', '--no-renames', j.ref)) : changed(j.ref)))]
+        const code = [...new Set(files)].filter((f) => !f.endsWith('.md'))
+        if (code.length) {
+          return `This would put code on \`${main}\` without review or gate. Push your branch, open a PR, and land it with \`${VSTACK} merge <pr>\`. (If the user told you to push to ${main}, put VSTACK_ALLOW_MAIN=1 before git push.) Files:\n${list(code)}`
+        }
+      }
     }
   }
   return null

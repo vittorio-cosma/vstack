@@ -75,6 +75,17 @@ test('force pushes', () => {
   for (const c of ['git push', 'git push -u origin feat', 'git push --force-with-lease origin feat', 'git push origin --delete feat', 'git push --follow-tags origin feat']) silent(c)
 })
 
+test('code reaches main only through a PR', () => {
+  sh('git switch -q feat && echo b >> a.js && git commit -qam code && git switch -qc notes main && echo b >> a.md && git commit -qam docs && git switch -q main')
+  for (const c of ['git merge feat && git push origin main', 'git merge --ff-only feat && git push', 'git push origin feat:main', 'git push origin feat:refs/heads/main', 'git cherry-pick feat && git push',
+    'git rebase feat && git push', 'git reset --hard feat && git push', 'git switch feat && git push origin HEAD:main', 'git switch feat && git switch main && git merge feat && git push']) blocks(c, /code on `main`[\s\S]*a\.js/)
+  for (const c of ['git merge notes && git push origin main', 'git push origin notes:main', 'git cherry-pick notes && git push', 'git push origin feat', 'git switch feat && git merge main && git push',
+    'git merge feat && VSTACK_ALLOW_MAIN=1 git push', 'git push -n origin feat:main', 'git push origin main', 'git pull origin main && git push']) silent(c)
+  sh('git merge -q feat')
+  for (const c of ['git push', 'git push origin HEAD', 'git push --all', 'git push origin main feat']) blocks(c, /code on `main`/)
+  silent('git push origin feat')
+})
+
 test('direct merges', () => {
   for (const c of ['gh pr merge 3 --squash', 'gh pr merge', 'cd x && gh pr merge 3 --merge --delete-branch', 'gh api -X PUT repos/a/b/pulls/3/merge', 'gh -R a/b pr merge 3', 'gh --repo a/b pr merge 3',
     'timeout 60 gh pr merge 3', 'bash -c "gh pr merge 3"', 'if gh pr merge 3; then echo ok; fi', '/opt/homebrew/bin/gh pr merge 3', 'echo $((1<<n))\ngh pr merge 3']) blocks(c, /vstack merge/)
