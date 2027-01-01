@@ -24,7 +24,7 @@ sec "dangling ~/skills includes"
 d=0
 while IFS= read -r ref; do
   [ -z "$ref" ] && continue
-  p="${ref/#\~/$HOME}"
+  p="$ROOT/${ref#\~/skills/}"
   [ -f "$p" ] || { echo "  FAIL dangling: $ref"; HARD=1; d=1; }
 done < <(grep -rhoE '~/skills/[A-Za-z0-9_./-]+\.md' . --include='*.md' 2>/dev/null | sort -u)
 [ "$d" -eq 0 ] && echo "  ok"
@@ -109,10 +109,12 @@ fi
 # 2d) agent registration (pins only bind when registered) --------------------
 sec "agent registration (~/.claude/agents symlinks)"
 unreg=0
-for f in agents/*.md; do
-  [ -e "$HOME/.claude/agents/$(basename "$f")" ] \
-    || { echo "  WARN not registered: $(basename "$f") — run bin/install-agents.sh"; unreg=1; }
-done
+while read -r a; do
+  case "$a" in ''|'#'*) continue ;; esac
+  [ -f "agents/$a.md" ] || { echo "  FAIL global-agents.txt lists a missing agent: $a"; HARD=1; unreg=1; }
+  [ -e "$HOME/.claude/agents/$a.md" ] \
+    || { echo "  WARN not registered: $a — run bin/install-agents.sh"; unreg=1; }
+done < global-agents.txt
 if [ "$unreg" -eq 0 ]; then echo "  ok"
 elif [ "$WARN_AS_ERROR" -eq 1 ]; then HARD=1; fi
 

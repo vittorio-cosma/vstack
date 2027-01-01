@@ -1,6 +1,7 @@
 ---
 name: compress-picture
-description: Compresses and optimises an image for web, SEO, and GEO. Converts to WebP, resizes to 1200px max width, strips EXIF metadata, generates a SEO-friendly filename, updates the blog post MDX coverImage field if one is active, and suggests alt text. Invoke with the image path as args.
+description: "Compress an image for the web: WebP, 1200px, no metadata, good filename and alt text."
+disable-model-invocation: true
 ---
 
 # Compress Picture

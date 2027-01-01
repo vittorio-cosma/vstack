@@ -1,7 +1,8 @@
 ---
 name: frontend-design
-description: Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.
+description: "Distinctive visual design for new or reshaped UI: direction, typography, no templated defaults."
 license: Complete terms in LICENSE.txt
+paths: "**/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.css, **/*.scss, **/*.html"
 ---
 
 <!-- Modified from anthropics/skills frontend-design (Apache-2.0, see LICENSE.txt). -->

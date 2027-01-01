@@ -1,10 +1,13 @@
 ---
 name: plan-design-review
-description: "Designer's eye plan review before UI implementation. Rates each design dimension 0-10, fixes the plan to reach 10, then hands off to /design-shotgun which runs the full visual exploration workflow. Use when the user runs /plan-design-review or a plan with UI scope needs its design lens."
+description: "Designer's review of a plan with UI: rate each design dimension and fix the plan."
 argument-hint: "[feature or plan description]"
+disable-model-invocation: true
 ---
 
 # Plan design review
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 **Vstack cross-model rule:** when this review gates a merge, it runs on a different model from the plan's producer — read assignments fresh from `~/skills/_shared/models.md` every run.
 

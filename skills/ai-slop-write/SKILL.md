@@ -1,6 +1,6 @@
 ---
 name: ai-slop-write
-description: Produces human-sounding text that avoids detectable AI writing patterns. Activates on any writing task — tweets, emails, articles, bios, captions, reports, copy, messages, LinkedIn posts, cover letters, README files, or any content where the output must not read as AI-generated. Enforces banned vocabulary, structural variety, punctuation discipline, accuracy rules, and voice calibration. Use when the user says "write," "draft," "rewrite," "make this sound human," "anti-slop," "not AI," or any variation of wanting authentic-sounding output.
+description: "Write text that sounds human: posts, emails, articles, web copy, letters. Use when asked to write, draft or rewrite prose for people."
 ---
 
 # Anti-AI-Slop Writing Directive v2

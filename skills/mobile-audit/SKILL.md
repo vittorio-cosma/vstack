@@ -1,10 +1,13 @@
 ---
 name: mobile-audit
-description: "Mobile-experience audit of the front-end: static anti-pattern scan + live mobile-viewport browser pass + mobile perf + a11y, fanned out one agent per route. Use when the user runs /mobile-audit, after a design review (plan-design-review / live /browse pass), or as the Phase 4 tail mobile lens on ui_scope/www_scope."
+description: "Check the front end on a phone: code scan, live mobile pass, performance and accessibility, per route."
 argument-hint: "[route path, or 'all' — default 'all']"
+disable-model-invocation: true
 ---
 
 # Mobile audit (front-end mobile-experience lens)
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 ## Goal
 
@@ -15,17 +18,8 @@ LCP/CLS/INP) **before merge**, on every UI/www change. This is the dedicated mob
 contract specifically.
 
 **Normative mobile rules this skill enforces** (read the relevant one, do not preload all):
-- The active **project profile** (`<cwd>/.claude/project-profile.md` else
-  `~/skills/_shared/project-profile.default.md`; schema `~/skills/_shared/project-profile.md`)
-  supplies the project's `code_paths` (route/UI globs, UI-token module) and `doc_paths`
-  (mobile/UX and shell/layout specs). Read the mobile-relevant `doc_paths` for the project's own
-  touch-target / responsive law, mobile redirect + drawer + bottom-tab-bar contract, and mobile
-  token keys — then apply the generic passes below against them.
-- *(Example — the example-monorepo profile: `docs/product/ui-ux-guidelines.md` §7.7 touch targets + §3 layout
-  law; `docs/product/shell-redesign-ai-native.md` `<768px → /chat` redirect, hamburger drawer,
-  bottom tab bar; mobile token keys `layout.appRouteSlot`, `layout.appTopBar`/`layout.topBarRow`,
-  `layout.mobileNavTab*`, `layout.topBarControlTarget`. See
-  `~/skills/_shared/project-profile.example-monorepo.md`.)*
+- `.claude/project-profile.md`, if the project has one, names the routes, design tokens and the
+  mobile or layout docs. Read the ones about touch targets, breakpoints and mobile navigation.
 
 Read-only by default. **No code edits unless the user says "self-heal"** — matches `/validate`.
 
@@ -35,25 +29,24 @@ Read-only by default. **No code edits unless the user says "self-heal"** — mat
 - **After a design review:** run immediately after `/plan-design-review` (plan-time critique) or a
   live `/browse` visual pass — the design review decides *what* it should look like; this verifies
   the rendered result holds up on mobile.
-- **Autonomously in the loop:** the Phase 4 pipeline tail runs this on `ui_scope` OR `www_scope`,
-  sequenced right after `/browse`. See `~/skills/_shared/workflow-harness.md` Phase 4.
+- **Autonomously in the loop:** the QA tail runs this on changes to app UI or marketing pages,
+  sequenced right after `/browse`.
 
 ## Instructions
 
 ### 1. Route discovery + per-route fan-out
 
 - Enumerate audit targets from the active profile's `code_paths`:
-  - **App / UI (`ui_scope`):** the profile's app-route glob (e.g. `**/page.tsx` under the UI globs) —
+  - **App / UI:** the profile's app-route glob (e.g. `**/page.tsx` under the UI globs) —
     prioritise split-screen + shell-heavy routes and any routes that own the mobile nav contract.
-  - **WWW (`www_scope`):** the profile's marketing-route glob — home, pricing, marketing routes.
+  - **WWW:** the profile's marketing-route glob — home, pricing, marketing routes.
   - When invoked with a specific route argument, scope to that route only.
-  - In the Phase 4 tail, scope to routes whose files appear in the branch diff first; add the shell
+  - In the QA tail, scope to routes whose files appear in the branch diff first; add the shell
     routes that own the mobile nav contract.
-- **Fan out one parallel sub-agent per significant route** (the `/teams` answer). Use the Agent tool
+- **Fan out one parallel sub-agent per significant route**. Use the Agent tool
   in a single parallel block (cap ~6–8 concurrent). Each sub-agent runs passes 2–5 **for its route
   only** and returns structured findings `{ route, findings: [{ tag, severity, file_line, note }] }`.
-  The lead synthesises one numbered report — never interleave raw sub-agent output. Reuse the
-  parallel-fan-out conventions in `~/skills/teams/SKILL.md` (file ownership, no clobber).
+  The lead synthesises one numbered report — never interleave raw sub-agent output.
 - **Server gating:** the live passes (3 + 4) need a running dev/preview server. If none is
   available, those passes degrade to **static-only** and each finding section says
   `live pass skipped — no server` (never block, never guess credentials).

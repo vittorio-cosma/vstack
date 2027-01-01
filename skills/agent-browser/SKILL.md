@@ -1,7 +1,8 @@
 ---
 name: agent-browser
-description: "Browser automation via agent-browser CLI (Chrome/CDP): navigate, screenshot, fill forms, scrape, test flows. Use when the user runs /agent-browser or explicitly needs agent-browser (not the /browse headless-QA skill)."
+description: "Drive a browser with the agent-browser CLI: navigate, fill forms, screenshot, scrape."
 allowed-tools: Bash(npx agent-browser:*), Bash(agent-browser:*)
+disable-model-invocation: true
 ---
 
 # Agent-browser (CLI)
@@ -92,7 +93,7 @@ Refs **invalidate** after navigation, submits, or heavy dynamic updates. Always 
 
 ## Annotated screenshots (vision-friendly)
 
-`agent-browser screenshot --annotate` — numbered overlays map to `@eN`; useful for icon-only UI, canvas, or layout checks. Compare observations against **`~/skills/reference-tokens-layouts-and-ux-ui-best-practices/SKILL.md`** when asserting pass/fail on chrome, overflow, or token use (do not rely on screenshot alone for colour-token compliance).
+`agent-browser screenshot --annotate` — numbered overlays map to `@eN`; useful for icon-only UI, canvas, or layout checks. Compare what you see with the project's design doc.
 
 ## Semantic locators (no ref)
 

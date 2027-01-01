@@ -1,9 +1,12 @@
 ---
 name: ui-review
-description: "Keep-building UI chain for ongoing development after a visual direction has been established via /design-shotgun. Use for any new screen, section, or element that extends an existing design system. Skips brief-gathering and HTML prototypes — reads approved.json + MASTER.md as baseline, runs targeted UX/consistency checks, maps components, then goes straight to /ui-build BUILD mode."
+description: "Add a screen or section to a product that already has a design system."
+paths: "**/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.css, **/*.scss, **/*.html"
 ---
 
 # UI Review
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Lightweight build chain for extending established UI. The visual direction is already decided — this skill enforces consistency and quality without re-exploring.
 

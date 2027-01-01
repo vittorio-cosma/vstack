@@ -1,6 +1,7 @@
 ---
 name: cheatsheet-create
-description: Create a plain-English Excel cheat sheet of a company's Articles of Association and Shareholders' Agreement (or similar governance documents), faithful to the source, with flags reported separately.
+description: "Turn Articles of Association and a Shareholders' Agreement into a plain-English Excel cheat sheet, with flags listed separately."
+disable-model-invocation: true
 ---
 
 # Cheatsheet create

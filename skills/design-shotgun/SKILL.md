@@ -1,9 +1,11 @@
 ---
 name: design-shotgun
-description: "Full design exploration workflow. Gathers brief, calls /ui-ux-pro-max (design intelligence), /digital-marketer-growth (conversion angles), /frontend-design (aesthetic quality gate), /ui-build DESIGN mode (4 HTML prototypes), /shadcn-ui (component mapping), /gsap-core + /gsap-scrolltrigger (animation plan). Use when exploring visual directions for a screen or page."
+description: "Explore visual directions for a new screen or page and build four prototypes to choose from."
 ---
 
 # Design Shotgun
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Full design exploration workflow. Calls all design sub-skills in sequence — never generates code directly.
 

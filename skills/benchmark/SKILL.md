@@ -1,6 +1,7 @@
 ---
 name: benchmark
-description: "Measure web/page performance and detect regressions with vetted numbers — baseline, re-measure, compare real performance.getEntries() data; use for performance benchmarks, page-speed checks, or before reporting any speedup/slowdown claim or measured delta."
+description: "Measure page performance and compare it with a baseline."
+disable-model-invocation: true
 ---
 
 # /benchmark — Performance Regression Detection

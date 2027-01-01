@@ -1,9 +1,12 @@
 ---
 name: ui-build
-description: "UI build workflow for Next.js pages. Two modes: DESIGN (generates 4 standalone HTML prototypes, invoked by /design-shotgun after variant selection) and BUILD (implements approved design as Next.js code, invoked by /plan-design-review after design approval). Always asks questions before generating anything. Never one-shots code."
+description: "Build an approved design as Next.js code, or as four HTML prototypes. Asks before generating."
+paths: "**/*.tsx, **/*.jsx, **/*.vue, **/*.svelte, **/*.css, **/*.scss, **/*.html"
 ---
 
 # UI Build
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Two modes — detected automatically from context.
 

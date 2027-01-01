@@ -12,10 +12,11 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 ## Read this before you install
 
 - **Agents merge their own pull requests.** There is no human approval step. What stands in for it
-  is a local gate plus reviews by a different model, stricter for riskier paths. If you want to
-  approve merges yourself, change `skills/merge/SKILL.md` first.
+  is a local gate plus reviews by a different model, stricter for riskier paths. To
+  approve merges yourself, list the repository under `userMergesOnly` in `~/.claude/vstack.json`:
+  `{"userMergesOnly": ["owner/repo"]}`.
 - **It applies to every Claude Code session on your machine.** The skills and agents are linked
-  into `~/.claude/`, so they show up in all your projects.
+  into `~/.claude/`, and a hook that blocks unsafe git commands is added to `~/.claude/settings.json`.
 - **It uses a lot of your plan.** Parallel agents and repeated reviews add up. The system is
   written for a Claude subscription and tells agents never to use a separately billed API key.
 
@@ -30,6 +31,8 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 | [`skills/`](skills/INDEX.md) | The skill arsenal (`/plan`, `/implement`, `/review`, `/merge`, the design chain, the QA tail, …). |
 | `skills/_shared/` | Contracts shared by the skills. [`models.md`](skills/_shared/models.md) is the live model policy. |
 | `skills/agents/` | Subagent definitions, including the model-policy agent and the learning agent. |
+| `hooks/`, `bin/vstack` | The hook that blocks unsafe git commands, and the `vstack merge`, `review` and `tier` commands. |
+| [`evals/`](evals/README.md) | Test tasks that show whether the agent text helps. |
 | `skills/bin/` | `skills-lint.sh` (the check for this repo), `install-agents.sh` and `usage-wakeup.py` (keeps background sessions working across usage limits). |
 | [`template/`](template/README.md) | The scaffold for a new project that uses Vstack. |
 | `install.sh` | Wires a machine to this checkout. |
@@ -82,26 +85,18 @@ A private name that is already used by this repo is skipped with a warning.
 bash ~/vstack/template/bootstrap.sh <TARGET_DIR> <REPO_NAME>
 ```
 
-A project keeps only its own specifics (its gate lints and its scope → tier map in
+A project keeps only its own specifics (its gate lints, `.claude/tiers.json` and
 `.claude/project-profile.md`) and consumes everything else from here through the links above.
-
-Some skills mention `/compliance-check`, `/compliance-sandbox` and `/compliance-feedback`. Those are
-placeholders for skills about your own domain; none is included. Commands under
-`scripts/cursor-skills/` are optional helpers a project may provide; without them, use plain `git`
-and `gh`.
 
 ## Working on Vstack itself
 
 - `~/skills` points into this checkout, so an edit here is live for every Claude Code session on
   the machine at once. Work in a worktree and land on `main`; keep `~/vstack` on `main`.
-- Check before landing: `bash skills/bin/skills-lint.sh`, `bash -n` on any script touched,
-  and `python3 skills/bin/test_usage_wakeup.py` if you changed the usage wake-up.
-  The lint resolves `~/skills/...` references against the installed tree, so a shared file added
-  or removed only on a branch is checked properly once that branch is what `~/vstack` has
-  checked out — re-run it on `main` after landing.
-- To expose a skill globally, add its directory name to `skills/global-skills.txt` and re-run
-  `install.sh`.
-- Model assignments change only in `skills/_shared/models.md`, with a changelog entry.
+- Check before landing: `bash skills/bin/skills-lint.sh`, `bash -n` on any script touched, and
+  `python3 skills/bin/test_usage_wakeup.py` if you changed the usage wake-up.
+- To expose a skill or agent globally, add its name to `skills/global-skills.txt` or
+  `skills/global-agents.txt` and re-run `install.sh`.
+- Model assignments change only in `skills/_shared/models.md`.
 
 ## Licence and credit
 

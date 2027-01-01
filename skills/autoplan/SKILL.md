@@ -1,10 +1,12 @@
 ---
 name: autoplan
-description: "Auto-review pipeline for feature plans/RFCs before coding: CEO → design → eng (+ DX when developer-facing) reviews with auto-decided mechanical choices and one final taste gate. Use when the user runs /autoplan, says 'review this plan' with the full pack, or a plan needs hardening before /implement. For PR code diffs use /review instead."
+description: "Run the CEO, design, engineering and developer-experience reviews on a plan, then ask one final question. Use when the user runs /autoplan or wants a plan fully reviewed before coding."
 argument-hint: "[plan file or feature description]"
 ---
 
 # /autoplan — plan-hardening review pack
+
+> Where this names another skill (`/name`), read `~/skills/<name>/SKILL.md` and follow it: some are not listed.
 
 Runs the house plan reviews (`/plan-ceo-review`, `/plan-design-review`, `/plan-devex-review`, `/plan-eng-review`) over one plan with auto-decisions, so the user answers questions once, at the end. Be expansive when deciding what to build; be precise when executing the decision; leave unrelated improvements alone.
 

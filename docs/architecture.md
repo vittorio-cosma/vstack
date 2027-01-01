@@ -23,7 +23,7 @@ Operating principles (locked by the operator):
 4. **No paid GitHub features, no quota-burning free tiers.** PR checks run locally from the
    terminal, driven by agents; results are posted to the PR for audit.
 5. **Models are stacked by layer, governed by an agent.** Run cheap, escalate when needed,
-   orchestrate on the best available; every review uses a *different* model than the producer.
+   orchestrate on Opus or Sonnet; every review uses a *different* model than the producer.
 
 The stack has three names only: **Vstack** (the system), **skills** (the arsenal), **agents**
 (the workers and meta-roles).
@@ -118,10 +118,9 @@ orchestration spine, not a sidecar:
   low-cost worker without ceremony; a feature gets the full pipeline. The operator never chooses
   the workflow.
 - **The QA tail is the orchestrator's call too** — `/browse`, `/mobile-audit`, `/qa`,
-  `/benchmark` (plus any project-level QA skill) are model-invokable and fired when scope warrants (UI slice
+  `/benchmark` (plus any project-level QA skill) fire when scope warrants (UI slice
   → `/ui-review` + `/mobile-audit`; prod-affecting → `/browse` verify), scaled to the merge tier
-  and the usage budget. `/cso` is retired: auth/tenant scope gets a plain security audit of the
-  diff instead.
+  and the usage budget. Auth/tenant scope gets a plain security audit of the diff.
 
 Two deliberate divergences from upstream CCPM: epic worktrees live at
 `.claude/worktrees/epic-<name>/` inside the repo (upstream's sibling `../epic-X/` paths violate
@@ -134,8 +133,9 @@ orchestrator's authority and uses the same rules — it does not fall back to as
 
 ## Merge authority — layered checks, agents merge
 
-No operator merge gate. Agents merge **by convention**: the only path to `main` is the `/merge`
-skill, which refuses unless the tier's full check stack is green and recorded on the PR.
+No operator merge gate. Agents merge with `vstack merge <pr>`, which refuses unless the gate is
+green on the head commit and the tier's reviews are recorded from the right models. A hook blocks
+`gh pr merge` and the API equivalent.
 
 | Tier | Scope | Required before an agent merges |
 | --- | --- | --- |
@@ -143,9 +143,9 @@ skill, which refuses unless the tier's full check stack is green and recorded on
 | **T1** | UI, non-money library code, API surface | local gate green + 1 adversarial round on a different model (+ design lints for UI scope) |
 | **T2** | **money math**, database migrations, auth/tenant | local gate green + **≥2 adversarial rounds on two different models, at least one from a different model family than the producer** + cross-model consensus (both reviewers independently PASS; any blocking finding restarts the round after a fix) + the migration checklist when applicable + verify-on-refresh registered before merging |
 
-Scope is intent, not just path — the higher tier wins. Each project maps its real directories
-onto these tiers in its `.claude/project-profile.md`; the tier *law* is fixed here and is not
-weakened per project.
+Each project maps its paths onto these tiers in `.claude/tiers.json`; the highest tier wins, and
+`--tier` can raise it when the intent is riskier than the paths. What each tier requires is fixed in
+`bin/vstack.mjs`.
 
 Post-merge layers (they replace the old human gate; they are not skipped):
 
@@ -154,14 +154,13 @@ Post-merge layers (they replace the old human gate; they are not skipped):
   rollback/fix task.
 - **Learning loop:** operator corrections after a merge are first-class input to the learning
   agent and to the model-policy agent's quality ledger.
-- **Rollback playbook:** `main` is squash-merged; revert = one `git revert` PR, fast-tracked
-  through T0.
+- **Rollback playbook:** `main` is squash-merged; revert = one `git revert` PR. Its tier
+  follows its paths, like any other.
 
-Mechanics: agents merge directly with `gh pr merge --squash` once the gate passes. GitHub's
-auto-merge feature is not used (it needs a paid plan on private repos).
+GitHub's auto-merge feature is not used (it needs a paid plan on private repos).
 
-A project may withhold merge authority (a site still being built, for example). That is recorded
-in the global constitution as a per-repo override and it wins over this section.
+A project may withhold merge authority (a site still being built, for example): list it under
+`userMergesOnly` in `~/.claude/vstack.json`, and both the command and the hook refuse.
 
 ## Model policy — layered, escalating, agent-governed
 
@@ -188,8 +187,8 @@ reviews it instead of freezing it:
   the gravity of findings, plus escalation frequency and token spend.
 - **Decides bumps:** send-back rate or severity above threshold → up a tier; sustained clean
   record → trial a tier down. Both directions logged with the evidence.
-- **Ledger:** `skills/_shared/models.md` is the single source of assignments, with a dated
-  changelog; `skills/bin/skills-lint.sh` validates every pin against it.
+- **Ledger:** `skills/_shared/models.md` is the single source of assignments (git
+  history is its changelog); `skills/bin/skills-lint.sh` validates every pin against it.
 
 Invariants that never move, whatever `models.md` says:
 
@@ -218,18 +217,19 @@ Neither ever falls back to the separately-billed API.
 
 ## Skills — the arsenal
 
-Every harness skill is a **model-invokable weapon**: agents wield them, the orchestrator decides
-when they fire. `skills/INDEX.md` is the catalogue; the shape is:
+Agents see the description of the common skills in every session. UI skills appear only when a UI
+file is touched, and rarely used ones only when the user types them or another skill reads them by
+path. `skills/INDEX.md` is the catalogue; the shape is:
 
 | Group | Skills | Role in Vstack |
 | --- | --- | --- |
 | Planning | `/plan`, `/autoplan`, `plan-*-review`, `/bullet-proof` | PRD/epic/task lifecycle steps; scope classification feeds tier and routing |
-| Build | `/implement` + the agent tier (implement-code-agent, build-test-agent, self-heal, triage) | the worker pipeline — fleet-parallel, per-worktree, escalation-aware |
+| Build | `/implement` | writes the approved plan in a worktree; fleet-parallel under the orchestrator |
 | Landing | `/push`, `/review`, `/merge` | PR + gate + agent merge, tiered checks, cross-model rounds |
-| Validation | `/validate`, adversarial-validator, post-validate-triage | the L3 review layer; multi-round consensus for T2 |
+| Validation | `/validate`, adversarial-validator | the L3 review layer; multi-round consensus for T2 |
 | QA tail | `/browse`, `/mobile-audit`, `/qa`, `/benchmark` | orchestrator-fired, selected by scope |
 | Reporting | `/sync`, `/update-state`, `/handoff` | roadmap/gantt render, ledger reconciliation |
-| Design chain | `/design-shotgun`, `/frontend-design`, `/ui-ux-pro-max`, `/ui-build`, `/ui-review`, `/shadcn-ui`, `/gsap-*`, reference-tokens | worker weapons for UI scope |
+| Design chain | `/design-shotgun`, `/frontend-design`, `/ui-ux-pro-max`, `/ui-build`, `/ui-review`, `/shadcn-ui`, `/gsap-*` | worker weapons for UI scope |
 | Isolation | `/worktree-new`, `/worktree-cleanup` | fleet plumbing |
 | Lenses | `/debug`, `/explain`, `/ai-slop-*`, `/study`, `/office-hours` | shared utilities (`/fallow`, a third-party static-analysis skill, is installed separately and is not in this repo) |
 
@@ -244,7 +244,7 @@ When a worker's task has UI scope:
 | Phase / agent | Skills loaded | Wiring |
 | --- | --- | --- |
 | Decomposition (L0) | `/design-shotgun` variants attached to the epic; `plan-design-review` as a task step | orchestrator lifecycle |
-| Worker (L2) | the reference-tokens skill + the project profile's design docs; **`/ui-ux-pro-max` and `/frontend-design` invoked before writing any new surface**; `/shadcn-ui`, `/gsap-*` situationally | profile + skill |
+| Worker (L2) | the project profile's design docs; **`/ui-ux-pro-max` and `/frontend-design` invoked before writing any new surface**; `/shadcn-ui`, `/gsap-*` situationally | profile + skill |
 | Gate | the project's design and brand lints | gate script |
 | Reviewer (L3, different model) | the project's design-honesty rules as validation criteria | reviewer contract |
 | QA (orchestrator-fired) | `/ui-review` on the preview deployment, `/mobile-audit` | orchestrator rule |
@@ -260,7 +260,7 @@ project's gate lints, never vendored into components.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
 - Parallel migration waves must not share a timestamp prefix.
-- Merged worktrees are cleaned automatically (`/worktree-cleanup` as a post-merge step).
+- `vstack merge` removes the PR's own worktree if it is unlocked and nothing would be lost; `/worktree-cleanup` does the rest.
 
 ## PR checks — local, free, terminal-run
 
@@ -271,21 +271,19 @@ No Actions-based required checks. The gate runs locally, driven by agents:
   test runner does not typecheck) → tests, fail-fast, with a dirty-tree guard.
 - **Run by the merging agent** in the PR's worktree on the final tree; the summary is posted as a
   PR comment so every merge carries its audit trail.
-- **`/merge` refuses** without a green gate record on the current head SHA — that convention IS
-  the required check.
+- **`vstack merge` runs it itself** on the head commit, every time, and refuses if it is red.
 - **LLM review rounds also run locally** in subscription-billed sessions; verdicts and findings
   are posted to the PR via `gh`. Nothing LLM-shaped runs in GitHub Actions.
 - A red `main` makes the gate dead on arrival — fix pre-existing red tests before relying on it.
 
-For a repo with no build (this one): the gate is `skills/bin/skills-lint.sh` plus `bash -n` on
-every script.
+A repo with no build (this one) names its gate in `.claude/tiers.json`.
 
 ### Server-side enforcement — evaluated, not bought
 
 | Option | Verdict |
 | --- | --- |
-| **Free plan + convention gate** (merge only via `/merge`, deny rules as backstop) | **Chosen.** £0, full control; the deny fence + single merge path + PR audit comments cover the realistic failure modes. |
-| GitHub Pro | Only if a convention-bypass incident actually happens — it still would not run the local gate. |
+| **Free plan + local gate** (`vstack merge`, a hook that blocks other merge paths) | **Chosen.** £0, full control; it catches mistakes, not deliberate workarounds. |
+| GitHub Pro | Only if a bypass incident actually happens — it still would not run the local gate. |
 | Public repos, GitLab, self-hosted forge | Rejected (source exposure; breaks the Vercel integration; infrastructure to babysit). |
 
 ## Permissions fence (`.claude/settings.json`)
@@ -296,17 +294,17 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 {
   "permissions": {
     "deny": [
-      "Bash(git push --force*)",
       "Bash(gh repo delete *)",
-      "Bash(vercel * --prod*)"
+      "Bash(vercel *--prod*)",
+      "Bash(vercel deploy *--prod*)"
     ]
   }
 }
 ```
 
-- `gh pr merge` is **allowed** — merging is the agents' job; the control is the `/merge`-only
-  convention plus the gate record. Deny rules match literal commands only, so they are a
-  backstop, not the gate.
+- `gh pr merge` is blocked by the guard hook (`hooks/guard.mjs`), not by a deny rule, so the agent is
+  told to use `vstack merge` instead. The hook also stops broad `git add`, code commits on `main`,
+  force pushes, and pushes that put code on `main` without a PR.
 - Prod deploys happen only via the merge → auto-deploy path, never a manual `--prod` push.
 - Database pushes follow the project's recipe (dry-run, then a plain push, never `--yes`) and
   ride inside T2 validation rather than a blanket deny.
@@ -344,8 +342,7 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 bash ~/vstack/template/bootstrap.sh <TARGET_DIR> <REPO_NAME>
 ```
 
-The scaffold gives the repo a `CLAUDE.md` skeleton, the project profile (scope → tier map to
-fill in), the permissions fence, the gate script, and empty state seeds. See `template/README.md`.
+The scaffold gives the repo a `CLAUDE.md` skeleton, the tier map (`.claude/tiers.json`), the project profile, the permissions fence, the gate script, and empty state seeds. See `template/README.md`.
 
 The template was distilled from the first (private) project wired to Vstack.
 
@@ -354,12 +351,12 @@ The template was distilled from the first (private) project wired to Vstack.
 | Idea | Decision |
 | --- | --- |
 | CCPM | **Adopted as the spine** — taken in, our skills integrate into it, we build on top. |
-| Agent merge | **Adopted** through the tiered gate — `gh pr merge` by the agent once checks pass, not GitHub's auto-merge feature. |
+| Agent merge | **Adopted** through the tiered gate — `vstack merge` by the agent once checks pass, not GitHub's auto-merge feature. |
 | Third-party plugin fleets | Rejected — the skill arsenal covers it with model governance and lint. |
 | LLM review in GitHub Actions | Rejected — reviews run locally on subscription sessions. |
 | PASS/FAIL verdict file between workflow steps | Rejected — verdicts live as PR reviews/comments with the gate record. |
 | Worktrees at `../epic-X/` | Re-pointed to `.claude/worktrees/`. |
-| CLAUDE.md lesson-append | Rejected — the learning agent writes distilled lessons to memory. |
+| CLAUDE.md lesson-append | Rejected — a lesson becomes a check; text only when no check can catch it (2026-12-28). |
 | One repo vs several | **One repo** (2026-12-22): orchestrator, skills, agents, model policy, template and this doc version together. |
 
 ## Build history
@@ -382,10 +379,9 @@ cleaned copy of it and starts from a single commit.
   multi-round reviews are the most expensive moments; the pacer schedules them deliberately.
 - **The separately-billed Anthropic API is forbidden.** If the subscription window is exhausted,
   work queues until it rolls — no API fallback, ever.
-- **Enforcement is convention + audit, not server-side:** the single merge path, the gate record
-  on every PR, and the deny fence are the control surface.
-- **Agents nest three layers deep** below the main session (Claude Code's default): lead, worker, helper. A
-  lead therefore cannot start `implement-agent`, whose chain needs those layers itself.
+- **Enforcement is local, not server-side:** the hook and `vstack merge` stop mistakes. A deliberate
+  workaround is still possible.
+- **Agents nest three layers deep** below the main session: lead, worker, helper.
 - Each parallel worktree pays its own install + build; fleet size is a real cost knob.
 - **Skills are live the moment they are edited.** `~/skills` is a link into the `~/vstack`
   checkout, so every session on the machine reads whatever branch is checked out there. Do skill

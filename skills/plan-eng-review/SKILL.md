@@ -1,7 +1,8 @@
 ---
 name: plan-eng-review
-description: "Engineering review of a plan (or branch diff / path) before coding: scope challenge, architecture, edge cases, test coverage, performance. Use when the user runs /plan-eng-review, asks to review an implementation plan or architecture, or a plan needs its eng lens before /implement."
+description: "Engineering review of a plan: scope, architecture, edge cases, tests, performance."
 argument-hint: "[plan file, branch diff, or path]"
+disable-model-invocation: true
 ---
 
 # Plan eng review

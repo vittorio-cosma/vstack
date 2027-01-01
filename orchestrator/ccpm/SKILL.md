@@ -60,11 +60,11 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 ## Meta-agents & usage pacing (Vstack)
 
 Three Vstack roles report to this orchestrator (L0). They are not CCPM-upstream; L0 fires them —
-they do not sit in the worker/review chains. Defined in `~/skills` (this repo's `skills/` tree, installed alongside this skill):
+they do not sit in the worker/review chains. The two agents are not registered globally: start a general agent on the model from `models.md` and tell it to follow the file. Defined in `~/skills` (this repo's `skills/` tree, installed alongside this skill):
 
 | Role | What it is | When L0 fires it |
 |------|------------|------------------|
-| **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Cost/quality governor; owns `~/skills/_shared/models.md` + its changelog. Optimises tiers down, bumps up on the review ledger, enforces the model invariants. | After an epic closes, on a sustained review-ledger signal, or when a model ID changes. |
+| **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Owns `~/skills/_shared/models.md`: moves work to a cheaper model when quality holds, to a stronger one when reviews send it back. | After an epic closes, when reviews keep failing, or when a model ID changes. |
 | **learning agent** (`~/skills/agents/learning-agent.md`) | Memory writer; distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`) — never CLAUDE.md. Digest comes back to L0 so lessons change routing. | Weekly and after any epic closes; **an operator correction immediately** (it outranks everything). |
 | **usage pacer** (`~/skills/_shared/usage-pacer.md`) | A script plus L0 judgment, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows and wakes parked sessions after a reset. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
 
