@@ -27,13 +27,13 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 
 | Path | What it is |
 | --- | --- |
-| [`orchestrator/ccpm/`](orchestrator/ccpm/SKILL.md) | The orchestrator skill: PRD → epic → GitHub issues → parallel agents → the tiered landing pipeline, plus the roadmap/gantt and status scripts. |
+| [`orchestrator/ccpm/`](orchestrator/ccpm/SKILL.md) | The orchestrator skill: PRD → epic → GitHub issues → parallel agents → the tiered landing pipeline, with one sub-orchestrator per track when several tasks run at once, plus the roadmap/gantt and status scripts. |
 | [`skills/`](skills/INDEX.md) | The skill arsenal (`/plan`, `/implement`, `/review`, `/merge`, the design chain, the QA tail, …). |
 | `skills/_shared/` | Contracts shared by the skills. [`models.md`](skills/_shared/models.md) is the live model policy. |
 | `skills/agents/` | Subagent definitions, including the model-policy agent and the learning agent. |
 | `hooks/`, `bin/vstack` | The hook that blocks unsafe git commands, and the `vstack merge`, `review` and `tier` commands. |
 | [`evals/`](evals/README.md) | Test tasks that show whether the agent text helps. |
-| `skills/bin/` | `skills-lint.sh` (the check for this repo) and `install-agents.sh`. |
+| `skills/bin/` | `skills-lint.sh` (the check for this repo), `install-agents.sh` and `usage-wakeup.py` (keeps background sessions working across usage limits). |
 | [`template/`](template/README.md) | The scaffold for a new project that uses Vstack. |
 | `install.sh` | Wires a machine to this checkout. |
 | [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) | Whose work is included, and under which licence. |
@@ -42,7 +42,7 @@ person's workflow, so expect to change things. Issues are welcome; support is no
 
 You need [Claude Code](https://claude.com/claude-code), `git`, the GitHub CLI (`gh`), Python 3 and
 Node. It is developed on macOS and untested elsewhere.
-Some skills need more: `agent-browser` (browser QA), `jq` and the `gh` `project` scope (roadmap),
+Some skills need more: `agent-browser` (browser QA), `jq` (roadmap),
 `pdftotext` and `tesseract` (`/cheatsheet-create`), the Supabase CLI (migrations).
 
 ```sh
@@ -55,6 +55,19 @@ points elsewhere (it warns and skips): `~/skills` → `skills/`, one
 link in `~/.claude/skills/` per skill named in `skills/global-skills.txt`, the orchestrator skill,
 and the agents in `~/.claude/agents/`. The clone must live at `~/vstack` — skills and the template
 refer to that path. To uninstall, delete those links and the clone.
+
+### Keep working across usage limits (optional)
+
+```sh
+python3 ~/vstack/skills/bin/usage-wakeup.py install   # run it again after every update of the clone
+```
+
+When a background session is stopped by your plan's 5-hour or weekly limit, this wakes it after the reset so
+it continues without you. If only one model is at its limit, the session continues on another. Agents are
+warned before a limit so they save their work first, and sessions you mark `low` give way to the rest. Unlike
+`install.sh`, it edits `~/.claude/settings.json` (four hooks and a wrapper around your statusline
+command, with a backup beside the file) and adds a macOS timer in `~/Library/LaunchAgents/`. `uninstall` removes exactly what it added; run it
+before deleting the clone. Details and limits: [`usage-pacer.md`](skills/_shared/usage-pacer.md).
 
 ### Your own private skills (optional)
 
@@ -79,7 +92,8 @@ A project keeps only its own specifics (its gate lints, `.claude/tiers.json` and
 
 - `~/skills` points into this checkout, so an edit here is live for every Claude Code session on
   the machine at once. Work in a worktree and land on `main`; keep `~/vstack` on `main`.
-- Check before landing: `bash skills/bin/skills-lint.sh`, and `bash -n` on any script touched.
+- Check before landing: `bash skills/bin/skills-lint.sh`, `bash -n` on any script touched, and
+  `python3 skills/bin/test_usage_wakeup.py` if you changed the usage wake-up.
 - Learned a rule? Add a check, not text. The pre-commit hook (`githooks/pre-commit`, turned on by
   `install.sh`) fails when any agent text exceeds its budget in `text-budget.json`.
 - To expose a skill or agent globally, add its name to `skills/global-skills.txt` or

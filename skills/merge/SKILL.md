@@ -17,6 +17,8 @@ sync and cleanup. It refuses with the reason and the fix. Your part is the judgm
      `vstack review`. Never record a review that did not happen.
    - Blocking finding: fix it, then get a new review of the fix. Do not argue a finding away.
    - Conflict: read `~/skills/_shared/git-shipping-hygiene.md`, "Conflicts".
+     Then the same reviewers check only what was added since the commit they passed, unless one runs
+     on the model that resolved it, and you record that on the new commit.
    - Failed GitHub check: fix it. Use `--ignore-checks` only for a failure unrelated to this PR.
 4. **Judge the risk.** The tier comes from file paths. If the change moves money, access or data in
    a way its paths do not show, raise it with `--tier T2`.

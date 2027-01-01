@@ -10,7 +10,8 @@ argument-hint: "[PR number | branch | empty for the current diff]"
    State target, base and file count. If it mixes unrelated work, say so first.
 2. **Use a different model than the author's.** The commit trailer names the author. Launch a
    subagent with an explicit `model`, give it the diff and the intent, not your opinion. Reviewers
-   do not edit. `vstack tier` tells you how many reviews the change needs.
+   do not edit. `vstack tier` tells you how many reviews the change needs; `~/skills/_shared/models.md`
+   says which models, and how to start the second T2 reviewer.
 3. **Look through the lenses the diff needs:**
    - Always: correctness, callers of what changed, error paths, missing tests, drift from the plan.
    - Auth, tenant data, migrations, secrets, AI input: a security pass. Who can read or write this,

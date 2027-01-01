@@ -17,6 +17,8 @@ Write no product code until the user approves.
    - **What I read**
    - **Doc delta**: each doc to change and the one-line fact that changes, or "none"
    - **PR strategy**: branch name and one PR, or an ordered stack
+   - **Phases**, if there are two or more, or three or more PRs in a repo with a roadmap chart: in the
+     format of `~/skills/_shared/phased-plan.md`. Say that approval also puts them on the roadmap.
    - **Constraints**: the few that shape this work
    - **Checklist**: ordered steps with exact files. Each slice ends in something observable: a
      test, a build or a page check. A bug fix starts with a failing test.

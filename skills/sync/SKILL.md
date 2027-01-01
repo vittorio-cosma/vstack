@@ -7,7 +7,7 @@ description: "Catch up on a project: roadmap, where work stopped, open TODOs, wh
 
 Read-only, apart from retiring handoffs you have read.
 
-1. **Roadmap.** Run `bash ~/.claude/skills/ccpm/references/scripts/roadmap.sh` if it exists and show
+1. **Roadmap** (the plan's phases on a timeline of their PRs). Run `bash ~/.claude/skills/ccpm/references/scripts/roadmap.sh` if it exists and show
    its output as is. A failure or a one-line hint does not stop the rest.
 2. **Handoffs.** With `slug` as in `~/skills/_shared/handoff-inbox.md` (also try it with `_` changed
    to `-`): read `~/.claude/handoffs/latest-<slug>.md` and `handoff-<slug>-*.md`, then move each to

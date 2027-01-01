@@ -44,11 +44,11 @@ const modelId = (s) => s.trim().toLowerCase().replace(/\s*[[(].*$/, '').replace(
 const isModel = (id) => /^(claude-[a-z]+-\d{1,2}(-\d{1,2})?|(gpt|gemini)-[\w-]+)$/.test(id)
 const exactId = (s) => { const id = modelId(s); return isModel(id) ? id : refuse(`"${s}" is not an exact model id. Use e.g. claude-sonnet-5-6.`) }
 const family = (id) => id.replace(/^claude-/, '').split('-')[0]
-/** Heavy class: Opus from 5.6, and Fable or Mythos from 5. */
+/** Heavy class: Opus from 5.5, and Fable or Mythos from 5. */
 const heavy = (id) => {
   const [, name, major, minor] = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(id) ?? []
   const version = Number(major) + Number(minor ?? 0) / 100
-  return name === 'opus' ? version >= 5.06 : ['fable', 'mythos'].includes(name) && version >= 5
+  return name === 'opus' ? version >= 5.05 : ['fable', 'mythos'].includes(name) && version >= 5
 }
 /** Models named in Co-Authored-By trailers, e.g. "Claude Opus 5.6 (1M context)" -> claude-opus-5-6. */
 const producersOf = (text) =>
@@ -100,6 +100,7 @@ function reviewProblems(pr, tier) {
     if (pr.producers.includes(id)) { problems.push(`The review by ${id} does not count: that model wrote the code.`); continue }
     if (r.verdict !== 'pass') { problems.push(`${id} found a blocking problem and has not passed it since. Fix it, then have ${id} review again.`); continue }
     if (r.sha !== pr.headRefOid && patchId(pr.base, r.sha) !== now) { problems.push(`The review by ${id} is stale: the change was edited after ${r.sha.slice(0, 7)}.`); continue }
+    if (family(id) === 'haiku') { problems.push(`The review by ${id} does not count: reviews need Sonnet or stronger.`); continue }
     valid.push(id)
   }
   pr.reviewers = valid
@@ -109,7 +110,7 @@ function reviewProblems(pr, tier) {
   } else {
     if (valid.length < 2) problems.push(`T2 needs passing adversarial reviews by 2 different models, neither the producer ${wrote}. It has ${valid.length}.`)
     if (valid.length && !valid.some((id) => !pr.producers.some((p) => family(p) === family(id)))) problems.push('T2 needs at least one reviewer from another model family than the producer.')
-    if (valid.length && !valid.some(heavy)) problems.push('T2 needs at least one reviewer of the heavy class (Opus 5.6 or later, or Fable 5 or later).')
+    if (valid.length && !valid.some(heavy)) problems.push('T2 needs at least one reviewer of the heavy class (Opus 5.5 or later, or Fable 5 or later).')
   }
   return valid.length && problems.every((p) => p.includes('does not count')) ? [] : problems
 }
@@ -234,6 +235,16 @@ function resolveNotes(parent, number) {
   return n
 }
 
+/** Refreshes the repo's roadmap chart, if it has one. Never fails a merge. */
+function refreshRoadmap(root) {
+  try {
+    if (!JSON.parse(readFileSync(join(root, '.claude/roadmap.json'), 'utf8')).plan) return
+  } catch { return }
+  const script = join(dirname(import.meta.dirname), 'orchestrator/ccpm/references/scripts/roadmap-publish.py')
+  const r = spawnSync('python3', [script, 'publish'], { cwd: root, encoding: 'utf8', timeout: 120_000 })
+  console.log(r.status === 0 ? '- refreshed the roadmap chart' : `- the roadmap chart was not refreshed: ${lines(r.stderr).at(-1) ?? r.error?.message ?? 'unknown error'}`)
+}
+
 // ---- commands -----------------------------------------------------------------------------------
 function merge(number) {
   const repo = JSON.parse(gh('repo', 'view', '--json', 'nameWithOwner')).nameWithOwner
@@ -268,6 +279,7 @@ function merge(number) {
   if (late.headRefOid !== pr.headRefOid) refuse('Someone pushed to the PR while the gate ran. Run this again.')
   const objections = [...reviewProblems(late, tier), ...(late.reviewDecision === 'CHANGES_REQUESTED' ? ['A reviewer on GitHub requested changes.'] : [])]
   if (objections.length) refuse(`This changed while the gate ran:\n${objections.map((p) => `- ${p}`).join('\n')}`)
+  const root = worktrees()[0].path // read now: cleanup may remove the directory we are in
   const body = ['### Vstack merge record', `Tier: ${tier}`, gate, `Reviews: ${pr.reviewers.join(', ')} (code by ${pr.producers.join(', ')})`,
     flags.verify && `Check after merge: ${flags.verify}`, red.length && `Failing checks ignored (${red.join(', ')}): ${flags['ignore-checks']}`,
     `<!-- vstack:gate ${JSON.stringify({ sha: pr.headRefOid, pass: true })} -->`].filter(Boolean).join('\n\n')
@@ -275,6 +287,7 @@ function merge(number) {
   gh('pr', 'merge', String(pr.number), '--squash', '--match-head-commit', pr.headRefOid)
   console.log(`Merged #${pr.number} (${tier}): ${pr.title}`)
   try { for (const line of cleanUp(pr)) console.log(`- ${line}`) } catch (e) { console.log(`The PR is merged, but cleanup stopped: ${e.stderr || e.message}`) }
+  refreshRoadmap(root)
   if (flags.verify && !/^n\/a/i.test(flags.verify)) console.log(`Still to do: ${flags.verify}`)
 }
 
