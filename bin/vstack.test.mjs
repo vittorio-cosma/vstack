@@ -308,12 +308,12 @@ test('cleanup keeps the only copy of an env file, and other sessions\' worktrees
   assert.equal(sh('cat y/.env.local'), 'KEY=1')
 })
 
-test('cleanup keeps ignored notes, and removes a worktree with only build output', () => {
+test('cleanup keeps ignored notes', () => {
   sh("printf 'scratch/\\nnode_modules/\\n' > .gitignore && git add .gitignore && git commit -qm ignore && git push -q")
   pr('docs/a.md')
   review(SONNET)
-  sh('git switch -q main && git worktree add -q w feat/x && mkdir w/scratch w/node_modules && echo plan > w/scratch/plan.txt && echo x > w/node_modules/a.js')
-  assert.match(merges(['merge', '1']), /kept .*\/w: git ignores scratch\/plan\.txt, and/)
+  sh(`git switch -q main && git worktree add -q w feat/x && mkdir w/scratch w/node_modules && echo plan > w/scratch/plan.txt && echo k > 'w/scratch/z "k"' && echo x > w/node_modules/a.js`)
+  assert.match(merges(['merge', '1']), /kept .*\/w: git ignores scratch\/plan\.txt, scratch\/z "k", and/)
   assert.equal(sh('cat w/scratch/plan.txt'), 'plan')
 })
 
@@ -350,4 +350,16 @@ test('checks that are still running on GitHub block', () => {
   refuses(['merge', '1'], /Failing checks on GitHub: preview/)
   edit(([p]) => { p.statusCheckRollup = [{ name: 'preview', status: 'COMPLETED', conclusion: 'SUCCESS' }] })
   merges(['merge', '1'])
+})
+
+test('status notes and clean merges do not make their model an author; a resolved conflict does', () => {
+  const by = (name) => `-m 'Co-Authored-By: Claude ${name} <noreply@anthropic.com>'`
+  pr('lib/u.js', 'Sonnet 5.6')
+  review(OPUS)
+  sh(`echo done >> master-state.md && git commit -qam status ${by('Opus 5.6')} && git switch -q main && echo z > lib/z.js && git add lib/z.js && git commit -qm z && git push -q
+      git switch -q feat/x && git merge -q -m merge ${by('Opus 5.6')} main && git push -q`)
+  assert.match(vstack(['merge', '1', '--check']).out, /Reviews complete \(claude-opus-5-6\)/)
+  sh(`git switch -q main && echo 'export const q = 2' >> lib/u.js && git commit -qam q && git push -q && git switch -q feat/x
+      git merge -q main || (echo 'export const both = 3' > lib/u.js && git add lib/u.js && git commit -qm resolve ${by('Opus 5.6')}) && git push -q`)
+  refuses(['merge', '1'], /that model wrote the code/)
 })

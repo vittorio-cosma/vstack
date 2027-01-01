@@ -10,7 +10,7 @@ for every pin, so keep the headings. History and past evidence are in `git log -
 | **heavy** | `claude-opus-5-6` | `opus` | adversarial review, plans, money and migration code |
 | **mid** | `claude-sonnet-5-6` | `sonnet` | routine code, reviews of heavy-tier work, docs |
 | **cheap** | `claude-haiku-4-5-20251001` | none (`haiku` launches Haiku 5.5) | mechanical, high-volume work |
-| **alt-voice** | `claude-opus-5-5` | none: start `second-voice-reviewer` without `model` | T2 review rounds only |
+| **alt-voice** | `claude-opus-5-5` | none: start `second-voice-reviewer` without `model` | T2 reviews, and PRs with two producer models |
 
 ## Current agent → tier assignments
 
