@@ -12,6 +12,7 @@ sync and cleanup. It refuses with the reason and the fix. Your part is the judgm
 1. **Pick the PR.** Use the one the user named, or this branch's. If several could be meant, ask.
    Invoking /merge is the approval to land that PR, and only that one.
 2. **Run `/update-state` on the PR branch and push it**, so the docs land with the code.
+   After the reviews, only `master-state.md` and the TODOS files can change without a new one.
 3. **Run `vstack merge <pr> --check`** and close what it lists.
    - Missing review: run `/review` on a model that did not write the code, then record it with
      `vstack review`. Never record a review that did not happen.

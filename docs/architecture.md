@@ -154,8 +154,8 @@ Post-merge layers (they replace the old human gate; they are not skipped):
   rollback/fix task.
 - **Learning loop:** operator corrections after a merge are first-class input to the learning
   agent and to the model-policy agent's quality ledger.
-- **Rollback playbook:** `main` is squash-merged; revert = one `git revert` PR, fast-tracked
-  through T0.
+- **Rollback playbook:** `main` is squash-merged; revert = one `git revert` PR. Its tier
+  follows its paths, like any other.
 
 GitHub's auto-merge feature is not used (it needs a paid plan on private repos).
 
@@ -260,7 +260,7 @@ project's gate lints, never vendored into components.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
 - Parallel migration waves must not share a timestamp prefix.
-- Merged worktrees are cleaned automatically (`/worktree-cleanup` as a post-merge step).
+- `vstack merge` removes the PR's own worktree if it is clean and unlocked; `/worktree-cleanup` does the rest.
 
 ## PR checks — local, free, terminal-run
 
@@ -271,13 +271,12 @@ No Actions-based required checks. The gate runs locally, driven by agents:
   test runner does not typecheck) → tests, fail-fast, with a dirty-tree guard.
 - **Run by the merging agent** in the PR's worktree on the final tree; the summary is posted as a
   PR comment so every merge carries its audit trail.
-- **`vstack merge` refuses** unless the gate passed on the current head commit.
+- **`vstack merge` runs it itself** on the head commit, every time, and refuses if it is red.
 - **LLM review rounds also run locally** in subscription-billed sessions; verdicts and findings
   are posted to the PR via `gh`. Nothing LLM-shaped runs in GitHub Actions.
 - A red `main` makes the gate dead on arrival — fix pre-existing red tests before relying on it.
 
-For a repo with no build (this one): the gate is `skills/bin/skills-lint.sh`, `bash -n` on every
-script, and the Node tests.
+A repo with no build (this one) names its gate in `.claude/tiers.json`.
 
 ### Server-side enforcement — evaluated, not bought
 
@@ -295,17 +294,17 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 {
   "permissions": {
     "deny": [
-      "Bash(git push --force*)",
       "Bash(gh repo delete *)",
-      "Bash(vercel * --prod*)"
+      "Bash(vercel *--prod*)",
+      "Bash(vercel deploy *--prod*)"
     ]
   }
 }
 ```
 
 - `gh pr merge` is blocked by the guard hook (`hooks/guard.mjs`), not by a deny rule, so the agent is
-  told to use `vstack merge` instead. The hook also stops broad `git add`, code commits on `main`
-  and force pushes.
+  told to use `vstack merge` instead. The hook also stops broad `git add`, code commits on `main`,
+  force pushes, and pushes that put code on `main` without a PR.
 - Prod deploys happen only via the merge → auto-deploy path, never a manual `--prod` push.
 - Database pushes follow the project's recipe (dry-run, then a plain push, never `--yes`) and
   ride inside T2 validation rather than a blanket deny.

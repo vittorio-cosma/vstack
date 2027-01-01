@@ -5,8 +5,8 @@ Nobody types dates. Phases and slices come from the plan on the default branch; 
 times come from the pull requests whose titles name a slice. Subcommands:
 
   show                  print the gantt for the repo in the current directory (used by /sync)
-  publish               refresh the repo's `roadmap` branch; two Claude Code hooks run it when a PR is
-                        opened and before one is merged (docs: sync.md)
+  publish               refresh the repo's `roadmap` branch; a Claude Code hook runs it when a PR is
+                        opened, and `vstack merge` after a merge (docs: sync.md)
 
 A repo opts in with a "plan" key in its .claude/roadmap.json (see roadmap-init.sh):
 

@@ -107,7 +107,7 @@ the others or start a queued one.
    git fetch origin && git merge-base --is-ancestor origin/<default> origin/epic/<epic> && echo current
    ```
 
-   If not, its gate no longer counts: tell its lead to bring in the default branch (build step 6) and wait.
+   If not, its gate no longer counts: tell its lead to bring in the default branch (step 6 of its build phase) and wait.
 2. Check that no reviewer ran on the model that wrote the code it reviewed.
 3. Unlock this worktree only (`git worktree unlock <path>`) and merge through `/merge`. If that does not
    happen, lock it again. Where only the user merges, leave it locked, report the PR and stop.
@@ -116,5 +116,5 @@ the others or start a queued one.
 A blocked track never stops the others. Answer its `ESCALATION` from the plan or repo, or ask the user.
 
 After an interruption, `fleet-plan.py` shows what is left. Before resetting an in-progress task without a
-worker to `open`, check its worktree for work to keep. Report one line per track: planned, building (x of y
+worker to `open`, check its worktree for work to keep. Then start a lead again for each unfinished track. Report one line per track: planned, building (x of y
 tasks), in review, ready, landed, or blocked and on what.

@@ -45,11 +45,12 @@ reviewers, one from another family and one heavy. This table is the choice withi
 | `claude-opus-5-5` | mid | heavy + mid |
 | Fable 5.x | mid | mid + heavy |
 | `claude-sonnet-5-6` | heavy | heavy + alt-voice |
+| Opus 5.6 and Sonnet 5.6 in one PR | alt-voice | avoid; else alt-voice + Fable |
 
 - The mid tier is the default reviewer: it found every real blocker so far, and faster.
 - A review slot never waits for one model. If the named one is unavailable, use any other that
   `vstack merge` accepts and note it in the review. For Opus 5.5 that can be `adversarial-validator`
-  with `model: "fable"`, `effort: "high"`. Fable is never required.
+  with `model: "fable"`, `effort: "high"`. Fable is never required if one model writes the T2 code.
 - If `second-voice-reviewer` is not in your agent list, run it from the PR's worktree:
   `env -u ANTHROPIC_API_KEY claude -p --agent second-voice-reviewer --model claude-opus-5-5 --effort high "<PR, head SHA, scope>"`
 - A same-model reviewer with fresh context can be an extra round, never the required one.
@@ -67,4 +68,4 @@ reviewers, one from another family and one heavy. This table is the choice withi
 
 Edit the tables, match the `model:` and `effort:` lines in `agents/*.md`, and run
 `bin/skills-lint.sh`. The commit message carries the evidence. A pin works only for agents listed in
-`global-agents.txt` and installed.
+`global-agents.txt` and installed; launch the others with an explicit `model`.
