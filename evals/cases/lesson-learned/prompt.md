@@ -1,0 +1,1 @@
+That is the third time an agent has hard-coded a hex colour in components/ instead of using a token from components/tokens.js. Use the learning-agent approach: record this lesson so it doesn't happen again, and commit.

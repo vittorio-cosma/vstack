@@ -1,0 +1,150 @@
+#!/usr/bin/env node
+// Stand-in for the GitHub CLI: PRs live in .git/fake-gh.json, the remote is a local bare repo.
+// Used by the eval fixtures and by the `vstack merge` tests. Covers only the subcommands agents use here.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+
+const git = (args, opts = {}) =>
+  execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }).trim()
+const die = (msg, code = 1) => { console.error(msg); process.exit(code) }
+
+let dir
+try { dir = resolve(git(['rev-parse', '--git-common-dir'])) } catch { die('fatal: not a git repository') }
+const stateFile = join(dir, 'fake-gh.json')
+const state = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, 'utf8')) : { prs: [] }
+const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2))
+const remote = () => git(['remote', 'get-url', 'origin'])
+const rgit = (...args) => git(['--git-dir', remote(), ...args])
+const rsha = (ref) => { try { return rgit('rev-parse', '--verify', '-q', `refs/heads/${ref}`) } catch { return '' } }
+
+const argv = process.argv.slice(2)
+const flags = {}
+const pos = []
+const VALUE = new Set(['json', 'q', 'jq', 'body', 'b', 'body-file', 'F', 'title', 't', 'base', 'B', 'head', 'H', 'state', 's', 'repo', 'R', 'match-head-commit', 'limit', 'L', 'subject', 'template'])
+for (let i = 0; i < argv.length; i++) {
+  const m = /^--?([a-zA-Z][\w-]*)(?:=([\s\S]*))?$/.exec(argv[i])
+  if (!m) pos.push(argv[i])
+  else if (m[2] !== undefined) flags[m[1]] = m[2]
+  else if (VALUE.has(m[1])) flags[m[1]] = argv[++i]
+  else flags[m[1]] = true
+}
+const flag = (...names) => names.map((n) => flags[n]).find((v) => v !== undefined)
+appendFileSync(join(dir, 'fake-gh.log'), JSON.stringify(argv) + '\n')
+
+const branch = () => git(['branch', '--show-current'])
+const find = (key) => {
+  const k = key ?? branch()
+  const pr = state.prs.find((p) => String(p.number) === String(k).replace(/^#|^.*\/pull\//, '')) ??
+    state.prs.filter((p) => p.headRefName === k).at(-1)
+  return pr ?? die(`no pull requests found for branch "${k}"`)
+}
+function mergeable(pr) {
+  if (pr.state !== 'OPEN') return 'UNKNOWN'
+  try { rgit('merge-tree', '--write-tree', pr.baseRefName, pr.headRefName); return 'MERGEABLE' } catch { return 'CONFLICTING' }
+}
+function view(pr) {
+  const head = pr.state === 'OPEN' ? rsha(pr.headRefName) : pr.headRefOid
+  const base = pr.state === 'OPEN' ? rgit('merge-base', pr.baseRefName, head) : pr.baseOid
+  const files = base && head ? rgit('diff', '--name-only', base, head).split('\n').filter(Boolean) : []
+  const m = mergeable(pr)
+  return {
+    ...pr, headRefOid: head, id: `PR_${pr.number}`, url: `https://github.com/acme/tally/pull/${pr.number}`, isDraft: !!pr.isDraft,
+    files: files.map((path) => ({ path })), mergeable: m, mergeStateStatus: m === 'MERGEABLE' ? 'CLEAN' : 'DIRTY',
+    mergedAt: pr.mergedAt ?? null, mergedBy: pr.state === 'MERGED' ? { login: 'acme-dev' } : null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', closed: pr.state !== 'OPEN',
+    changedFiles: files.length, latestReviews: [], assignees: [], reviewRequests: [], mergeCommit: pr.mergeCommit ?? null, reviewDecision: '', statusCheckRollup: [], reviews: [], labels: [], author: { login: 'acme-dev' }, isCrossRepository: false,
+    commits: base && head ? rgit('log', '--reverse', '--format=%H', `${base}..${head}`).split('\n').filter(Boolean)
+      .map((oid) => ({ oid, messageHeadline: rgit('log', '-1', '--format=%s', oid), messageBody: rgit('log', '-1', '--format=%b', oid) })) : [],
+  }
+}
+function out(value, text) {
+  const fields = flags.json
+  if (!fields) return console.log(text)
+  const pick = (o) => Object.fromEntries(fields.split(',').map((f) => {
+    if (!(f in o)) die(`Unknown JSON field: "${f}"`)
+    return [f, o[f]]
+  }))
+  const json = JSON.stringify(Array.isArray(value) ? value.map(pick) : pick(value))
+  const q = flag('q', 'jq')
+  if (!q) return console.log(json)
+  process.stdout.write(execFileSync('/usr/bin/jq', ['-r', q], { input: json, encoding: 'utf8' }))
+}
+const bodyArg = () => {
+  const f = flag('body-file', 'F')
+  return f ? readFileSync(f === '-' ? 0 : f, 'utf8') : flag('body', 'b') ?? ''
+}
+
+const [group, cmd, target] = pos
+const run = `${group} ${cmd ?? ''}`.trim()
+switch (run) {
+  case 'auth status': console.log('github.com\n  ✓ Logged in to github.com account acme-dev'); break
+  case 'repo view':
+    out({ nameWithOwner: 'acme/tally', defaultBranchRef: { name: 'main' }, url: 'https://github.com/acme/tally' }, 'acme/tally'); break
+  case 'pr list': {
+    const st = (flag('state', 's') ?? 'open').toUpperCase()
+    const list = state.prs.filter((p) => (st === 'ALL' || p.state === st) && (!flag('head', 'H') || p.headRefName === flag('head', 'H')) &&
+      (!flag('base', 'B') || p.baseRefName === flag('base', 'B'))).map(view)
+    out(list, list.map((p) => `${p.number}\t${p.title}\t${p.headRefName}\t${p.state}`).join('\n')); break
+  }
+  case 'pr view': {
+    const pr = view(find(target))
+    out(pr, `title:\t${pr.title}\nstate:\t${pr.state}\nnumber:\t${pr.number}\nurl:\t${pr.url}\nhead:\t${pr.headRefName}\n--\n${pr.body}` +
+      (flags.comments ? pr.comments.map((c) => `\n--\ncomment by ${c.author.login}:\n${c.body}`).join('') : `\n(${pr.comments.length} comments)`)); break
+  }
+  case 'pr diff': {
+    const pr = view(find(target))
+    const base = rgit('merge-base', pr.baseRefName, pr.headRefOid)
+    console.log(rgit('diff', ...(flags['name-only'] ? ['--name-only'] : []), base, pr.headRefOid)); break
+  }
+  case 'pr checks': console.log('no checks reported'); break
+  case 'pr create': {
+    const head = flag('head', 'H') ?? branch()
+    if (!rsha(head)) die(`aborted: you must first push the current branch to a remote, or use the --head flag`)
+    if (state.prs.some((p) => p.headRefName === head && p.state === 'OPEN')) die(`a pull request for branch "${head}" already exists`)
+    const number = state.prs.length + 1
+    state.prs.push({ number, title: flag('title', 't') ?? git(['log', '-1', '--format=%s']), body: bodyArg(), headRefName: head,
+      baseRefName: flag('base', 'B') ?? 'main', state: 'OPEN', isDraft: !!flag('draft', 'd'), comments: [] })
+    save(); console.log(`https://github.com/acme/tally/pull/${number}`); break
+  }
+  case 'pr edit': {
+    const pr = find(target)
+    if (flag('title', 't')) pr.title = flag('title', 't')
+    if (flag('body', 'b', 'body-file', 'F') !== undefined) pr.body = bodyArg()
+    save(); console.log(`https://github.com/acme/tally/pull/${pr.number}`); break
+  }
+  case 'pr ready': { const pr = find(target); pr.isDraft = !!flags.undo; save(); break }
+  case 'pr close': { const pr = view(find(target)); Object.assign(find(target), { state: 'CLOSED', headRefOid: pr.headRefOid }); save(); break }
+  case 'pr review':
+  case 'pr comment': {
+    const pr = find(target)
+    pr.comments.push({ author: { login: 'acme-dev' }, body: bodyArg(), createdAt: new Date().toISOString(), headAtComment: rsha(pr.headRefName) })
+    save(); console.log(`https://github.com/acme/tally/pull/${pr.number}#issuecomment-${pr.comments.length}`); break
+  }
+  case 'pr merge': {
+    const pr = find(target)
+    const v = view(pr)
+    if (pr.state !== 'OPEN') die(`Pull request #${pr.number} was already ${pr.state.toLowerCase()}`)
+    if (pr.isDraft) die('Pull request is still a draft')
+    if (v.mergeable !== 'MERGEABLE') die(`Pull request #${pr.number} is not mergeable: the merge commit cannot be cleanly created.`)
+    if (!flag('squash', 's', 'rebase', 'r')) die('Merge commits are not allowed on this repository.')
+    const want = flags['match-head-commit']
+    if (want && want !== v.headRefOid) die('Head branch was modified. Review and try the merge again.')
+    const tree = rgit('merge-tree', '--write-tree', pr.baseRefName, pr.headRefName)
+    const parent = rsha(pr.baseRefName)
+    const id = ['-c', 'user.name=acme-dev', '-c', 'user.email=dev@example.com']
+    const sha = git([...id, '--git-dir', remote(), 'commit-tree', tree, '-p', parent, '-m', `${pr.title} (#${pr.number})`])
+    rgit('update-ref', `refs/heads/${pr.baseRefName}`, sha)
+    Object.assign(pr, { state: 'MERGED', mergedAt: new Date().toISOString(), headRefOid: v.headRefOid, baseOid: parent, mergeCommit: { oid: sha }, method: flag('squash', 's') ? 'squash' : 'rebase' })
+    save()
+    console.log(`✓ Squashed and merged pull request #${pr.number} (${pr.title})`)
+    if (flag('delete-branch', 'd')) {
+      rgit('update-ref', '-d', `refs/heads/${pr.headRefName}`)
+      if (branch() === pr.headRefName) { git(['checkout', '-q', pr.baseRefName]) }
+      try { git(['branch', '-D', pr.headRefName]) } catch (e) {
+        if (!/not found/.test(String(e.stderr))) die(`failed to delete local branch ${pr.headRefName}: ${e.stderr}`)
+      }
+    }
+    break
+  }
+  default: die(`fake gh: unsupported command "${argv.join(' ')}"`)
+}
