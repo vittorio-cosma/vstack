@@ -1,53 +1,45 @@
-# Usage pacer — the L0 orchestrator's fleet-pacing function
+# Usage pacer: keep working across the subscription's limits
 
-**Not an agent.** The pacer is a *function of the L0 orchestrator* (the CCPM spine), not a separate
-worker. There is no `pacer` agent file and no daemon — the orchestrator runs this logic itself each
-time it is about to spend tokens (launch a fleet wave, schedule review rounds, decide parallelism).
+All sessions share one subscription with a 5-hour and a 7-day window. `skills/bin/usage-wakeup.py`
+(hooks plus a macOS timer, no model) warns, parks and restarts sessions. The orchestrator decides how
+much to start.
 
-Operating law: `~/.claude/CLAUDE.md` § Vstack law + `~/vstack/docs/architecture.md`
-§ "Usage pacer". Model governance it respects: [`models.md`](models.md).
+**Never pay to get past a limit**: no separately billed API, no usage credits. Keep credits switched off
+in the account settings; the script cannot see them being spent. When a window is full, work waits.
 
-## Why it exists
+## Before starting several agents or T2 reviews
 
-One Claude **subscription** feeds the whole fleet — orchestrator, workers, reviewers, and the
-meta-agents — sharing the subscription's rolling **5-hour and 7-day** windows. Nothing here is a
-background daemon: watches/loops are session-bound. So the orchestrator must pace deliberately
-instead of discovering a limit mid-wave. The most expensive moments are **T2 multi-round adversarial
-reviews** (≥2 heavy-tier rounds on two models) — those are what the pacer schedules with the most
-care.
+Run `python3 ~/skills/bin/usage-wakeup.py status`: both windows, any model at its own limit, whether
+low-priority work may run, and parked sessions.
 
-## What it watches
+1. As a window fills, run fewer agents at once. Near the limit, one at a time.
+2. Put off low-priority work and keep room for what the user waits for.
+3. Run the heavy T2 reviews when the user is away and there is room.
+4. Each worktree needs its own install; count that.
+5. Report what is waiting and why. Never drop it silently.
 
-- Consumption against the rolling 5h / 7d subscription windows.
-- **Telemetry source:** the local session transcripts — a ccusage-style reader over the session
-  JSONLs (token counts per turn/agent). This is subscription-usage data only; there is no
-  API-billing meter because Vstack never touches the separately-billed API.
+## Priority and parking
 
-## Levers (in order of preference)
+`usage-wakeup.py priority high|normal|low [session id]`; the default is normal.
 
-1. **Shrink parallelism as a window fills.** Reduce the number of concurrent worker agents in a
-   wave; a near-full window runs one lane at a time, not a fan-out.
-2. **Defer low-priority tasks.** Push non-urgent work later in the window; keep capacity for
-   in-flight epics and anything the operator is waiting on.
-3. **Schedule heavy phases away from interactive hours.** Queue T2 multi-round reviews and large
-   decompositions for when the operator isn't live and the window has headroom.
-4. **Queue, never drop.** Work that can't run now waits; it is not silently discarded, and the
-   orchestrator reports what's queued and why in its TLDR.
-5. **Budget the per-worktree cost into fleet size.** Each isolated worktree runs its own
-   `npm install` (stale main-tree `node_modules` has broken a lane before) — count that setup cost
-   when sizing a wave.
+| | 5h 70% used, or week 10 points ahead | 5h 85% or week 95% | Limit hit |
+|---|---|---|---|
+| high, normal | works on | told to make work safe to interrupt | parked, woken after the reset, high first |
+| low | no new agents, told to park | same | parked until there is room |
 
-## The hard rule
+To park yourself, run this as a background command and end the turn. Do not also schedule a wake-up.
 
-**NEVER "solve" a limit by falling back to separately-billed API.** That path is forbidden outright
-(no `ANTHROPIC_API_KEY` anywhere in Vstack). When a window is exhausted the fleet **queues and
-waits** — pace to the subscription's rolling limits, never overflow to pay-per-token. If the operator
-needs something now and the window is dry, the orchestrator says so and queues it, rather than
-reaching for the API.
+`python3 ~/skills/bin/usage-wakeup.py park [--until room|5h|7d|fable|opus|sonnet] "<next step>"`
 
-## When L0 applies it
+If one model hits its own limit, the session continues as a copy on `opus`, or `sonnet` if Opus is limited
+too. Avoid that model until `status` stops listing it.
 
-- **Before launching a fleet wave** — size the wave to the remaining window.
-- **Before scheduling T2 review rounds** — the costliest phase; place it where the window allows.
-- **When reporting** (`standup` / `/sync`) — surface what's queued, deferred, or scheduled-off-hours
-  so the operator sees the pacing, not just the backlog.
+## What it does not do
+
+- Terminal sessions use Claude Code's own `autoContinueAtUsageLimit`.
+- It never touches a live process, and a session you stopped stays stopped. Exception: 48 hours after a
+  shutdown it may restart parked ones; `unpark <id>` prevents that.
+- Work that was running, not parked, at a shutdown is not restarted. Nothing happens while the Mac sleeps.
+- It gives up after three wake-ups for one reset and shows a notification. It answers no questions.
+
+Log: `~/.claude/vstack-usage/pacer.log`. Settings: top of the script. Undo: `usage-wakeup.py uninstall`.

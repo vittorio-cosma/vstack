@@ -12,7 +12,8 @@ You own `~/skills/_shared/models.md`. Keep each assignment on the cheapest tier 
    had to be rerun on a higher tier, and tokens per finished task.
 2. Move an assignment up when serious findings or reruns keep happening. Try one tier down after a
    long clean run, and say what to watch. Without evidence, change nothing.
-3. Never weaken the rules `vstack merge` enforces, downgrade the orchestrator, or route work to the
+3. Never weaken the rules `vstack merge` enforces, move the orchestrator off Opus or Sonnet, make a gate
+   require Fable, or route work to the
    separately billed API.
 4. Change the table and the matching frontmatter in `~/skills/agents/`, run
    `bash ~/skills/bin/skills-lint.sh`, and commit with the evidence in the message.

@@ -189,7 +189,7 @@ Sync updates: "sync issue <N>"
 
 ## Starting a Full Epic
 
-**Trigger**: User wants to launch parallel agents across all ready issues in an epic at once.
+**Trigger**: User wants to launch parallel agents across all ready issues in an epic at once. For two or more epics, read `fleet.md`.
 
 ### Preflight
 - Verify `.claude/epics/<name>/epic.md` exists and has a `github:` field (i.e., it's been synced).
@@ -201,7 +201,7 @@ Sync updates: "sync issue <N>"
 **Step 1 — Read all task files** in `.claude/epics/<name>/` (only `<N>.md`, not `<N>-analysis.md`). Parse frontmatter for `status`, `depends_on`, `parallel`, `conflicts_with`.
 
 **Step 2 — Categorize tasks:**
-- Ready: status=open, every `depends_on` task is closed
+- Ready: status=open, every `depends_on` task is closed, every epic in `depends_on_epics` is completed
 - Blocked: has a `depends_on` task that is not closed
 - In Progress: already has an execution file
 - Complete: status=closed

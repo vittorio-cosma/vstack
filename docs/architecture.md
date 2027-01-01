@@ -23,7 +23,7 @@ Operating principles (locked by the operator):
 4. **No paid GitHub features, no quota-burning free tiers.** PR checks run locally from the
    terminal, driven by agents; results are posted to the PR for audit.
 5. **Models are stacked by layer, governed by an agent.** Run cheap, escalate when needed,
-   orchestrate on the best available; every review uses a *different* model than the producer.
+   orchestrate on Opus or Sonnet; every review uses a *different* model than the producer.
 
 The stack has three names only: **Vstack** (the system), **skills** (the arsenal), **agents**
 (the workers and meta-roles).
@@ -58,9 +58,12 @@ created by `install.sh`.
 
 ```
 ┌────────────────────────────────────────────────────────────────────────┐
-│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: HIGHEST    │
+│ L0 — ORCHESTRATOR (orchestrator/ccpm)                model: OPUS/SONNET│
 │   single human interface · PRD → epic → tasks · routing · task-weight  │
 │   classification · roadmap/gantt + TLDRs · usage pacing · QA decisions │
+├────────────────────────────────────────────────────────────────────────┤
+│ TRACK LEADS (only when several tracks run at once)    model: HEAVY     │
+│   one sub-orchestrator per track: plans its epic, runs its L2 and L3   │
 ├────────────────────────────────────────────────────────────────────────┤
 │ meta-agents (report to L0):                                            │
 │   model-policy agent · learning agent                                  │
@@ -81,7 +84,8 @@ created by `install.sh`.
 
 | Layer | Role | Model rule |
 | --- | --- | --- |
-| L0 orchestrator | Decomposition, routing, pacing, reporting | **Highest available** — always |
+| L0 orchestrator | Decomposition, routing, pacing, reporting | **Opus or Sonnet**; Fable is called in for single hard questions |
+| Track leads | Plan and run one track each, up to a merge-ready PR | heavy tier |
 | Meta | model-policy agent, learning agent | mid tier; the policy agent may self-escalate for analyses |
 | L2 workers | implementation, docs, mechanical work | **Cheapest that truly solves the task**, escalate on failure; money-path implementation is pinned to the heavy tier |
 | L3 reviewers | adversarial validation, triage, cross-checks | **Never the producer's model** |
@@ -97,6 +101,10 @@ orchestration spine, not a sidecar:
 
 - **Work decomposition:** "I want to build X" → PRD (`.claude/prds/`) → technical epic → task
   files → GitHub epic issue + sub-issues (`gh-sub-issue` extension) → parallel agents launched.
+- **Several tasks at once:** L0 splits the request into tracks and starts one `track-lead` per track, all
+  planning at the same time. `fleet-plan.py` then compares the plans and prints launch waves, and L0
+  settles any clash before code is written. Leads run their own workers and reviewers; L0 keeps the user,
+  the shared budget and the merges, which happen one at a time. Contract: `ccpm/references/fleet.md`.
 - **Our pipeline replaces CCPM's generic finish step:** a worker implements in its worktree,
   pushes a PR, the L3 review rounds run, and the **agent merges through the gate** (see Merge
   authority). `/plan` reviews, the QA chain, and `/update-state` reconciliation are task-lifecycle
@@ -156,7 +164,7 @@ A project may withhold merge authority (a site still being built, for example): 
 
 ## Model policy — layered, escalating, agent-governed
 
-- **L0 orchestrator: highest model available, always.** Routing, decomposition, and pacing
+- **L0 orchestrator: Opus or Sonnet.** Fable is called in for single hard questions. Routing, decomposition, and pacing
   mistakes are the most expensive mistakes in the system.
 - **L2 workers: cheapest model that truly solves the task.** "Truly solvable" is empirical — see
   the policy agent's feedback loop. Two limits from `models.md`: the cheap tier never produces
@@ -186,7 +194,7 @@ Invariants that never move, whatever `models.md` says:
 
 - A reviewer never runs on the same model as the producer it reviews.
 - T2 reviews keep a heavy-tier floor.
-- The orchestrator runs on the highest available model and is never downgraded.
+- The orchestrator runs on Opus or Sonnet, never the cheap tier.
 - Never the separately-billed Anthropic API.
 
 ## Meta-agents
@@ -200,12 +208,12 @@ and deletes disproven ones. Its digest goes to the orchestrator so lessons chang
 
 **Model-policy agent.** As above — the cost/quality governor.
 
-**Usage pacer** (`skills/_shared/usage-pacer.md`; an orchestrator function, not a separate
-agent). The whole fleet shares one subscription's rolling 5h/7d windows. The orchestrator
-monitors consumption and **paces the fleet**: shrinks parallel agent count as a window fills,
-defers low-priority tasks, schedules heavy phases (multi-round T2 reviews) away from interactive
-hours, and queues rather than drops. It never "solves" a limit by falling back to the
-separately-billed API.
+**Usage pacer** (`skills/_shared/usage-pacer.md`). The whole fleet shares one subscription's rolling
+5h/7d windows. The orchestrator sizes waves, defers low-priority tasks and schedules multi-round T2 reviews
+away from interactive hours. A script with a macOS timer (`skills/bin/usage-wakeup.py`), which uses no quota,
+does the rest: it holds low-priority sessions back while usage is ahead, parks sessions that hit a limit,
+wakes them after the 5-hour or weekly reset, and moves a session off a model that has reached its own limit.
+Neither ever falls back to the separately-billed API.
 
 ## Skills — the arsenal
 
@@ -246,7 +254,8 @@ project's gate lints, never vendored into components.
 
 ## Parallelism & isolation (hard requirement)
 
-- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`.
+- **One worktree, one branch, one PR per agent/task.** Worktrees under `.claude/worktrees/`. In a fleet the
+  unit is the track: its workers share one worktree, branch and PR, and never edit the same files at once.
 - Branch names unique per task; never share a branch between agents or sessions.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
@@ -303,21 +312,20 @@ The fence protects *how* things happen, not *who* (`template/scaffold/.claude/se
 
 ## Tracking & roadmap
 
-- **Live work:** epics/issues (+ `gh-sub-issue` hierarchy) with Start/Target date fields in a
-  GitHub Project (free on any plan). `orchestrator/ccpm/references/scripts/roadmap-init.sh`
-  bootstraps it once; a project caches the ids in its gitignored `.claude/roadmap.json`.
+- **Live work:** epics/issues (+ `gh-sub-issue` hierarchy).
+- **Roadmap:** `roadmap-publish.py` draws a gantt from the repo's plan file and its PRs, and keeps it
+  current in the README (`ccpm/references/sync.md`). Nobody types dates.
 - **Outcome ledger:** `master-state.md` + `TODOS.md` + memory, reconciled by `/update-state` at
   merge time.
 - **The operator sees it through the orchestrator:** `/sync` opens with the **roadmap/gantt
-  rendered in the terminal** (`roadmap.sh`) — epics on a timeline by Start/Target, a today
-  marker, drift highlighted — followed by the status TLDR (in flight / blocked / merged since
+  rendered in the terminal** (`roadmap.sh`) — phases on a timeline of their PRs — followed by the status TLDR (in flight / blocked / merged since
   last sync / corrections pending). No GitHub tab required.
 
 ## Daily flow
 
 1. **`/sync`** → the gantt/roadmap + status TLDR.
-2. Talk to the orchestrator in plain language: "I want to build X" → PRD → epic → tasks → dates
-   set in the Project → parallel agents launched, each in its own worktree/branch/PR.
+2. Talk to the orchestrator in plain language, about one task or several: "I want to build X" → PRD → epic → tasks →
+   parallel agents launched, each task or track in its own worktree/branch/PR.
 3. **The orchestrator decides the workflow weight** — trivial request → straight to a
    low-cost worker; feature → full pipeline.
 4. Workers implement (cheapest-capable model, escalating on failure). Reviews run cross-model;
@@ -358,7 +366,7 @@ The system was assembled 2026-12-20 → 2026-12-22. All steps of the original mi
 complete: the global constitution rewritten; the CCPM skill taken in and its landing step
 replaced with the tiered pipeline; the skills made model-invokable and the old base layer
 retired (its archive was deleted 2026-12-14); the local gate built in the reference project; the
-meta-agents and the pacer stood up; the roadmap wired to a GitHub Project; the template
+meta-agents and the pacer stood up; the roadmap wired to a GitHub Project (dropped 2026-12-30 for the README chart); the template
 extracted. On 2026-12-22 the three separate pieces (a public fork of CCPM, an unpublished skills
 repo, an unpublished template repo) were combined into one private repo. This public repo is a
 cleaned copy of it and starts from a single commit.
@@ -366,13 +374,15 @@ cleaned copy of it and starts from a single commit.
 ## Limits to know
 
 - **Everything is session-bound.** The orchestrator and its fleet live in Claude Code sessions;
-  nothing is a daemon. The pacer exists because of this.
+  nothing is a daemon. The one exception is the usage pacer's macOS timer, which restarts parked
+  sessions, also after a reboot. A session that was working, not parked, at shutdown stays down.
 - **One subscription feeds everything** — orchestrator, workers, reviewers, meta-agents. T2
   multi-round reviews are the most expensive moments; the pacer schedules them deliberately.
 - **The separately-billed Anthropic API is forbidden.** If the subscription window is exhausted,
   work queues until it rolls — no API fallback, ever.
 - **Enforcement is local, not server-side:** the hook and `vstack merge` stop mistakes. A deliberate
   workaround is still possible.
+- **Agents nest three layers deep** below the main session: lead, worker, helper.
 - Each parallel worktree pays its own install + build; fleet size is a real cost knob.
 - **Skills are live the moment they are edited.** `~/skills` is a link into the `~/vstack`
   checkout, so every session on the machine reads whatever branch is checked out there. Do skill

@@ -82,11 +82,48 @@ test('T2: two models, another family, a heavy one, and a check after the merge',
   pr('lib/billing/a.js')
   review(SONNET)
   refuses(['merge', '1', '--verify', 'totals'], /T2 needs passing adversarial reviews by 2 different models/)
-  review('claude-haiku-5-5')
+  review('claude-sonnet-5')
   refuses(['merge', '1', '--verify', 'totals'], /heavy class/)
   review(FABLE)
   refuses(['merge', '1'], /--verify/)
   assert.match(merges(['merge', '1', '--verify', 'totals load']), /Still to do: totals load/)
+})
+
+test('T2 by Opus 5.6: Sonnet and Opus 5.5 are enough', () => {
+  pr('lib/billing/a.js')
+  review(SONNET); review('claude-opus-5-5')
+  merges(['merge', '1', '--verify', 'n/a: test'])
+})
+
+test('a pass from the cheap tier does not count, its objection does', () => {
+  pr('lib/u.js')
+  review('claude-haiku-5-5')
+  refuses(['merge', '1'], /haiku-5-5 does not count/)
+  review(SONNET)
+  review('claude-haiku-5-5', 'fail')
+  refuses(['merge', '1'], /haiku-5-5 found a blocking problem/)
+  review('claude-haiku-5-5')
+  merges(['merge', '1'])
+})
+
+test('a merge refreshes the roadmap chart', () => {
+  const bin = join(home, 'bin')
+  sh(`mkdir -p ${bin} && printf '#!/bin/sh\\necho "$PWD $*" >> ${home}/calls\\n' > ${bin}/python3 && chmod +x ${bin}/python3`)
+  env.PATH = `${bin}:${env.PATH}`
+  pr('docs/a.md'); review(SONNET)
+  sh(`echo '{"plan":"docs/plan.md"}' > .claude/roadmap.json`)
+  assert.match(merges(['merge', '1']), /refreshed the roadmap chart/)
+  assert.match(sh(`cat ${home}/calls`), /roadmap-publish\.py publish$/)
+  assert.ok(sh(`cat ${home}/calls`).startsWith(`${dir} `))
+})
+
+test('a failing roadmap refresh does not fail the merge', () => {
+  const bin = join(home, 'bin')
+  sh(`mkdir -p ${bin} && printf '#!/bin/sh\\necho no network >&2; exit 1\\n' > ${bin}/python3 && chmod +x ${bin}/python3`)
+  env.PATH = `${bin}:${env.PATH}`
+  pr('docs/a.md'); review(SONNET)
+  sh(`echo '{"plan":"docs/plan.md"}' > .claude/roadmap.json`)
+  assert.match(merges(['merge', '1']), /not refreshed: no network/)
 })
 
 test('T2: same family only is not enough', () => {

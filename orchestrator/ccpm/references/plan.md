@@ -72,6 +72,8 @@ Read the PRD fully, then produce `.claude/epics/<name>/epic.md`:
 name: <feature-name>
 status: backlog
 created: <run: date -u +"%Y-%m-%dT%H:%M:%SZ">
+updated: <same as created>
+depends_on_epics: []
 progress: 0%
 prd: .claude/prds/<name>.md
 github: (will be set on sync)
