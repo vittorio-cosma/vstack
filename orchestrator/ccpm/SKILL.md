@@ -1,6 +1,6 @@
 ---
 name: ccpm
-description: "CCPM - spec-driven project management: PRD → Epic → GitHub Issues → parallel agents → shipped code. Use this skill for anything in the software delivery lifecycle: writing a PRD ('write a PRD for X', 'let's plan X', 'scope this out'), parsing a PRD into an epic, decomposing an epic into tasks, syncing to GitHub ('sync the X epic', 'push tasks to github'), starting work on an issue ('start working on issue N', 'let's work on issue N'), analyzing parallel work streams, running standups ('standup', 'run the standup'), checking status ('what's next', 'what's blocked', 'what are we working on'), closing issues, merging an epic, or running several tasks or features at once ('do these in parallel', a list of unrelated requests). Use ccpm any time the user is talking about shipping a feature, managing work, or tracking progress — even if they don't say 'ccpm' or 'PRD'. Do NOT use for: debugging code, writing tests, reviewing PRs, or raw GitHub issue/PR operations with no delivery context."
+description: "Runs delivery work: PRD → epic → tasks → GitHub issues → parallel agents → merged PRs. Use to write a PRD or scope a feature, split an epic into tasks, sync it to GitHub, start or close an issue, report status ('standup', 'what's next', 'what's blocked'), merge an epic, or run several tasks at once ('do these in parallel', a list of unrelated requests). Not for debugging, writing tests, reviewing PRs, or a single GitHub command."
 ---
 
 # CCPM - Claude Code Project Manager
@@ -53,7 +53,6 @@ Before doing anything, read `references/conventions.md` for path standards, fron
 ### Several tasks at once — the fleet
 **When**: The request holds two or more pieces that could each ship on their own, or the user hands over more work while an epic is running.
 **Read**: `references/fleet.md`
-**Covers**: Splitting work into tracks, one `track-lead` sub-orchestrator per track planning at the same time, checking the plans for clashes, sharing the worker budget, landing PRs one at a time.
 
 ---
 
@@ -65,8 +64,8 @@ they do not sit in the worker/review chains. The two agents are not registered g
 | Role | What it is | When L0 fires it |
 |------|------------|------------------|
 | **model-policy agent** (`~/skills/agents/model-policy-agent.md`) | Owns `~/skills/_shared/models.md`: moves work to a cheaper model when quality holds, to a stronger one when reviews send it back. | After an epic closes, when reviews keep failing, or when a model ID changes. |
-| **learning agent** (`~/skills/agents/learning-agent.md`) | Memory writer; distils merged PRs / review threads / reverts / **operator corrections** into per-project memory (one fact per file + `MEMORY.md`) — never CLAUDE.md. Digest comes back to L0 so lessons change routing. | Weekly and after any epic closes; **an operator correction immediately** (it outranks everything). |
-| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | A script plus L0 judgment, not an agent. Paces the fleet to the subscription's rolling 5h/7d windows and wakes parked sessions after a reset. | Before launching a wave, before scheduling T2 review rounds, and when reporting — shrink parallelism, defer, schedule heavy phases off-hours, **queue, never fall back to the separately-billed API**. |
+| **learning agent** (`~/skills/agents/learning-agent.md`) | Turns lessons from merged PRs, reviews, reverts and user corrections into checks, or memory when no check works. | Weekly, after an epic closes, and at once on a user correction. |
+| **usage pacer** (`~/skills/_shared/usage-pacer.md`) | A script plus your judgment, not an agent: keeps work inside the subscription's limits. | Before a wave or T2 review rounds, and when reporting. |
 
 Model assignments for the two agents live in `~/skills/_shared/models.md` (mid tier), validated by
 `skills-lint`. Hard invariants L0 never breaks: a reviewer never runs on the producer's model; T2
@@ -97,21 +96,3 @@ For deterministic operations — anything that reads and reports without needing
 | Set up the roadmap chart (one-time) | `ROADMAP_PLAN=<plan file> bash references/scripts/roadmap-init.sh` |
 
 Use the LLM for work that requires reasoning: writing PRDs, analyzing parallelism, launching agents, synthesizing updates.
-
----
-
-## Quick Reference
-
-```
-Plan a feature:     "I want to build X" or "create a PRD for X"
-Parse to epic:      "turn the X PRD into an epic"
-Decompose:          "break down the X epic into tasks"
-Sync to GitHub:     "push the X epic to GitHub"
-Several at once:    "build X, fix Y and add Z" → parallel tracks (references/fleet.md)
-Start an issue:     "start working on issue 42"
-Check status:       "what's our status" / "standup"
-See the roadmap:    "/sync" (gantt opens the report) or "show the roadmap"
-What's next:        "what should I work on next"
-Land epic:          "merge the X epic" → PR + tiered gate + agent merge (never direct to main)
-Report a bug:       "found a bug in issue 42" / "testing issue 42 revealed X"
-```

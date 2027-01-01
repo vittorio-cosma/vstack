@@ -115,6 +115,7 @@ fi
 mkdir -p "$HOME/.local/bin"
 link "$REPO/bin/vstack" "$HOME/.local/bin/vstack"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "WARN: ~/.local/bin is not on your PATH, so \`vstack\` will not be found" >&2; warned=1 ;; esac
+git -C "$REPO" config core.hooksPath githooks
 node "$REPO/hooks/register.mjs" "$HOME/.claude/settings.json" "$REPO/hooks/guard.mjs"
 
 if [ "$warned" -eq 1 ]; then

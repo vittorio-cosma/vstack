@@ -15,7 +15,7 @@ bash ~/skills/bin/skills-lint.sh              # report; exit 1 on hard failures
 bash ~/skills/bin/skills-lint.sh --warn-as-error   # also fail on duplicate blocks
 ```
 
-Run it before every commit; treat a hard failure as blocking. No hook is installed for you.
+It runs before every commit in the Vstack repo (`githooks/pre-commit`).
 
 ## What it checks
 
@@ -25,8 +25,5 @@ Run it before every commit; treat a hard failure as blocking. No hook is install
 | **Model pins** | HARD | An agent's `model:` frontmatter isn't in the approved list. Approved IDs come from `~/skills/_shared/models.md` (the single place to update models); fix the pin or update that file. |
 | **Raw `.cursor` refs** | HARD | A skill references `.cursor/skills` or `.cursor/agents` instead of the rewritten `~/skills/…`. Rewrite it. |
 | **Expired markers** | HARD | A dead time-gated exception (`Actions pause`, `github-actions-pause`) lingers. Remove it. |
+| **Text budget** | HARD | A text grew. Make the rule a check, or cut other text. `node bin/text-budget.mjs --tighten` lowers budgets after a cut. |
 | **Duplicate blocks** | WARN | ≥6 substantive lines repeated across files — copy-paste creep. Move the block to a `_shared/*` doc and reference it. |
-
-## The rule this enforces
-
-Consumers **reference** shared contracts in `_shared/*`; they do not restate them. Model IDs and other moving pieces live in `_shared/models.md` so they can be updated without touching workflow logic. When you add a skill or edit a contract, run the lint.

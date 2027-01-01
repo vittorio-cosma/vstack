@@ -6,8 +6,9 @@
 #   2. model: pins not in the approved list (_shared/models.md if present, else fallback)
 #   3. raw .cursor/skills or .cursor/agents references (must be rewritten to ~/skills)
 #   4. expired 'Actions pause' / github-actions-pause markers
+#   5. text over its budget, or a budget raised without evidence (bin/text-budget.mjs)
 # WARN (non-blocking unless --warn-as-error):
-#   5. duplicated multi-line blocks across files (copy-paste creep)
+#   6. duplicated multi-line blocks across files (copy-paste creep)
 #
 # Usage: bin/skills-lint.sh [--warn-as-error]
 set -uo pipefail
@@ -130,6 +131,12 @@ sec "expired markers"
 if grep -rnE 'Actions pause|github-actions-pause' . --include='*.md' 2>/dev/null | grep -vE 'skills-lint/'; then
   HARD=1
 else echo "  ok"; fi
+
+# text budget (this repo only; a bare skills folder has none) -----------------
+if [ -f ../bin/text-budget.mjs ]; then
+  sec "text budget"
+  node ../bin/text-budget.mjs || HARD=1
+fi
 
 # 5) duplicate blocks (WARN) ------------------------------------------------
 sec "duplicate blocks across files (>=6 substantive lines)"

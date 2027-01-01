@@ -15,7 +15,9 @@ description: "Update master-state.md, TODOS and affected docs to match what the 
    leave alone.
 5. **Commit** just those files on the current branch (`docs: …`). On main, make a branch unless the
    user ordered a direct landing.
-6. **Leave a note for the next session** if something would otherwise be lost, in the format of
+6. **Lessons:** if this work taught a rule, propose the type, lint, test or hook that would catch a
+   breach. Write text only if none can, and say why.
+7. **Leave a note for the next session** if something would otherwise be lost, in the format of
    `~/skills/_shared/handoff-inbox.md`.
 
 Report what changed in one short list and suggest the next thing to work on.
