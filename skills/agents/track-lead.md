@@ -18,8 +18,8 @@ Agent tool, return `ESCALATION`.
   your own worktree. Those planning files live in the main checkout: use absolute paths, also for workers.
 - Never merge, set an epic to `completed`, create or unlock worktrees, sync issues to GitHub, switch the
   main checkout's branch, start another `track-lead`, or ask the user.
-- Take models and effort from `~/skills/_shared/models.md` and pass both on every generic launch. In a T2
-  track one model writes all the code, or too few models are left to review it.
+- Take models and effort from `~/skills/_shared/models.md` and pass both on every generic launch. `vstack tier`
+  prints the tier. In a T2 track every worker is `opus`: with two authors too few reviewers are left.
 - Return only when every agent you started has reported. End your turn to wait; do not poll.
 
 ## PHASE: plan

@@ -260,7 +260,7 @@ project's gate lints, never vendored into components.
 - Each worktree runs its **own dependency install** — a stale main-tree `node_modules` has
   already broken a lane. The pacer budgets this cost into fleet size.
 - Parallel migration waves must not share a timestamp prefix.
-- `vstack merge` removes the PR's own worktree if it is clean and unlocked; `/worktree-cleanup` does the rest.
+- `vstack merge` removes the PR's own worktree if it is unlocked and nothing would be lost; `/worktree-cleanup` does the rest.
 
 ## PR checks — local, free, terminal-run
 
