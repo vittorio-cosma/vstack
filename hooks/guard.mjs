@@ -35,6 +35,7 @@ const tilde = (p) => p.replace(/^~(?=\/|$)/, homedir())
 const VALUE_FLAGS = /^(-R|--repo|-X|--method|-H|--header|-f|-F|--field|--raw-field|--env-file|-b|--body|-e|--env|-o|--org|-a|--app|-v|--visibility|-r|--repos|-t|--token|-S|--scope|--team|--cwd|--context|-c|--config|--name|--project-ref|--site|--filter|--value)$/
 const words = (argv) => argv.filter((a, i) => !a.startsWith('-') && !VALUE_FLAGS.test(argv[i - 1] ?? ''))
 const COMMIT_VALUES = /^(-[a-zA-Z]*[mFCct]|--(message|file|author|date|template|fixup|squash|reuse-message|reedit-message|trailer|cleanup))$/
+const JOIN_VALUES = /^(-[a-zA-Z]*[mFsXx]|--(message|file|strategy|strategy-option|into-name|cleanup|mainline|exec))$/
 /** Follow cd, pushd, popd and subshells. @returns a function giving the directory after each command */
 function follow(cwd) {
   const pushed = []
@@ -56,7 +57,8 @@ export function before(command, cwd) {
   const added = [] // files staged, as absolute paths
   const written = [] // files a redirection wrote to
   let addedTracked = false // git add -u
-  const joined = [] // other work brought into a branch: { root, branch, args for git that list its files }
+  const joined = [] // other work brought into a branch: { root, branch, sub, ref }
+  const fetched = new Set() // repo dirs: what their remote branches hold is not known yet
   const at = follow(cwd)
   for (const cmd of parse(command)) {
     const { env, argv, out } = cmd
@@ -119,14 +121,21 @@ export function before(command, cwd) {
 
     if (['merge', 'rebase', 'reset', 'cherry-pick', 'pull'].includes(sub)) {
       const branch = switched.get(root) ?? git(dir, 'branch', '--show-current')
-      for (const ref of sub === 'pull' ? paths.slice(1).map((r) => `origin/${r}`) : paths) joined.push({ root, branch, pick: sub === 'cherry-pick', ref })
+      const named = args.filter((a, n) => !a.startsWith('-') && !JOIN_VALUES.test(args[n - 1] ?? ''))
+      if (sub === 'pull') fetched.add(root)
+      if (sub === 'rebase' && named.length > 1) switched.set(root, named[1]) // rebase <base> <branch> checks out <branch>
+      else if (sub !== 'reset' || flags.some((f) => /^--(hard|soft|keep|merge)$/.test(f))) {
+        for (const ref of sub === 'pull' ? named.slice(1).map((r) => `origin/${r.split(':')[0]}`) : named) joined.push({ root, branch, sub, ref })
+      }
     }
+    if (sub === 'fetch' || (sub === 'remote' && paths[0] === 'update')) fetched.add(root)
 
     if (sub === 'push' && !flags.some((f) => /^(-n|--dry-run)$/.test(f))) {
       const main = defaultBranch(dir)
       const refs = paths.slice(1)
       const branch = switched.get(root) ?? git(dir, 'branch', '--show-current')
-      const dst = refs.length ? refs.map((r) => r.replace(/^\+/, '').split(':').at(-1).replace('refs/heads/', '').replace(/^HEAD$/, branch)) : [branch]
+      const upstream = /^(upstream|tracking)$/.test(git(dir, 'config', 'push.default') ?? '') && git(dir, 'config', `branch.${branch}.merge`)?.replace('refs/heads/', '')
+      const dst = refs.length ? refs.map((r) => r.replace(/^\+/, '').split(':').at(-1).replace('refs/heads/', '').replace(/^HEAD$/, branch)) : [upstream || branch]
       const force = flags.some((f) => /^(-[a-zA-Z]*f[a-zA-Z]*|--force|--mirror)$/.test(f)) || refs.some((r) => r.startsWith('+'))
       const lease = flags.some((f) => f.startsWith('--force-with-lease'))
       const remove = flags.some((f) => /^(-d|--delete)$/.test(f)) || refs.some((r) => r.startsWith(':'))
@@ -136,9 +145,16 @@ export function before(command, cwd) {
       const from = flags.includes('--all') || flags.includes('--branches') ? main
         : refs.length ? refs[dst.indexOf(main)]?.split(':')[0].replace(/^HEAD$/, branch) : branch
       if ((dst.includes(main) || from === main) && env.VSTACK_ALLOW_MAIN !== '1' && git(dir, 'rev-parse', '-q', '--verify', at) !== null) {
-        const changed = (ref) => lines(git(root, '-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', `${at}...${ref}`))
-        const files = [...changed(git(dir, 'rev-parse', '-q', '--verify', from) ?? 'HEAD'), ...joined.filter((j) => j.root === root && j.branch === from)
-          .flatMap((j) => (j.pick ? lines(git(root, 'show', '--format=', '--name-only', '--no-renames', j.ref)) : changed(j.ref)))]
+        const names = ['--name-only', '--no-renames']
+        const mine = joined.filter((j) => j.root === root && j.branch === from && j.ref !== at && j.ref !== main)
+        const files = []
+        for (const { sub: how, ref } of [{ ref: from }, ...mine]) {
+          const remote = /^(origin\/|refs\/remotes\/|FETCH_HEAD)/.test(ref) && ref !== at && fetched.has(root)
+          const changed = remote ? null : how === 'cherry-pick' ? git(root, '-c', 'core.quotePath=false', 'show', '--format=', ...names, ref)
+            : git(root, '-c', 'core.quotePath=false', 'diff', ...names, `${at}...${ref}`)
+          if (changed === null) return `This pushes \`${ref}\` to \`${main}\`, but what it holds is not known until the earlier part of the command has run. Push in a separate command. Code lands through a PR and \`${VSTACK} merge <pr>\`.`
+          files.push(...lines(changed))
+        }
         const code = [...new Set(files)].filter((f) => !f.endsWith('.md'))
         if (code.length) {
           return `This would put code on \`${main}\` without review or gate. Push your branch, open a PR, and land it with \`${VSTACK} merge <pr>\`. (If the user told you to push to ${main}, put VSTACK_ALLOW_MAIN=1 before git push.) Files:\n${list(code)}`
