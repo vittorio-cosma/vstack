@@ -121,11 +121,16 @@ export function before(command, cwd) {
 
     if (['merge', 'rebase', 'reset', 'cherry-pick', 'pull'].includes(sub)) {
       const branch = switched.get(root) ?? git(dir, 'branch', '--show-current')
-      const named = args.filter((a, n) => !a.startsWith('-') && !JOIN_VALUES.test(args[n - 1] ?? ''))
       if (sub === 'pull') fetched.add(root)
-      if (sub === 'rebase' && named.length > 1) switched.set(root, named[1]) // rebase <base> <branch> checks out <branch>
-      else if (sub !== 'reset' || flags.some((f) => /^--(hard|soft|keep|merge)$/.test(f))) {
-        for (const ref of sub === 'pull' ? named.slice(1).map((r) => `origin/${r.split(':')[0]}`) : named) joined.push({ root, branch, sub, ref })
+      const onto = sub === 'rebase' && paths.filter((p) => !JOIN_VALUES.test(args[args.indexOf(p) - 1] ?? ''))[args.includes('--onto') ? 2 : 1]
+      if (onto) switched.set(root, onto) // rebase <base> <branch> checks out <branch>
+      // Every word that names a commit counts. Other words are paths or flag values, unless they can only be a commit.
+      const hard = sub !== 'reset' || flags.some((f) => /^--(hard|soft|keep|merge)$/.test(f))
+      for (const [n, a] of args.entries()) {
+        if (a.startsWith('-') || a === onto || (sub === 'pull' && a === paths[0])) continue
+        const ref = sub === 'pull' ? `origin/${a.split(':')[0]}` : a
+        const known = git(dir, 'rev-parse', '-q', '--verify', `${ref}^{commit}`) !== null
+        if (known || /^(origin\/|FETCH_HEAD)/.test(a) || (hard && !JOIN_VALUES.test(args[n - 1] ?? ''))) joined.push({ root, branch: onto || branch, sub, ref })
       }
     }
     if (sub === 'fetch' || (sub === 'remote' && paths[0] === 'update')) fetched.add(root)
@@ -142,7 +147,8 @@ export function before(command, cwd) {
       if ((force || lease || remove) && dst.includes(main)) return `Never rewrite or delete \`${main}\` on the remote. To undo something there, revert it in a new PR.`
       if (force) return 'Use `git push --force-with-lease`, so you cannot overwrite commits someone else pushed.'
       const at = `origin/${main}` // absent on the first push of a new repo: nothing to compare with
-      const from = flags.includes('--all') || flags.includes('--branches') ? main
+      const everything = flags.includes('--all') || flags.includes('--branches') || (!refs.length && git(dir, 'config', 'push.default') === 'matching')
+      const from = everything ? main
         : refs.length ? refs[dst.indexOf(main)]?.split(':')[0].replace(/^HEAD$/, branch) : branch
       if ((dst.includes(main) || from === main) && env.VSTACK_ALLOW_MAIN !== '1' && git(dir, 'rev-parse', '-q', '--verify', at) !== null) {
         const names = ['--name-only', '--no-renames']
