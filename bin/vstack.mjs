@@ -64,16 +64,16 @@ function records(pr, kind) {
   })
 }
 // Status files that /update-state edits after review; changing them does not void a review.
-const STATUS = [':(exclude)master-state.md', ':(exclude)docs/architecture/master-state.md', ':(exclude)TODOS.md', ':(exclude)TODOS-archive.md']
+const STATUS = [':(top,exclude)master-state.md', ':(top,exclude)docs/architecture/master-state.md', ':(top,exclude)TODOS.md', ':(top,exclude)TODOS-archive.md']
 /** False for a commit of only status files and for a merge without hand-made changes: neither makes its model an author. */
 function wroteCode(sha) {
   const merge = lines(tryGit('rev-list', '--no-walk', '--min-parents=2', sha)).length > 0
-  const files = merge ? tryGit('show', '--remerge-diff', '--format=', '--name-only', sha) : tryGit('show', '--format=', '--name-only', sha, '--', '.', ...STATUS)
+  const files = merge ? tryGit('show', '--remerge-diff', '--format=', '--name-only', sha) : tryGit('show', '--format=', '--name-only', sha, '--', ':(top)', ...STATUS)
   return files !== '' // null: git could not tell, so count it
 }
 function patchId(base, sha) {
   if (tryGit('cat-file', '-e', `${sha}^{commit}`) === null && tryGit('fetch', '-q', 'origin', sha) === null) return null
-  const diff = tryGit('diff', '--binary', `${base}...${sha}`, '--', '.', ...STATUS)
+  const diff = tryGit('diff', '--binary', `${base}...${sha}`, '--', ':(top)', ...STATUS)
   return diff === null ? null : run('git', ['patch-id', '--verbatim'], { input: `${diff}\n` }).split(' ')[0]
 }
 

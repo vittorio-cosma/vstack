@@ -363,3 +363,14 @@ test('status notes and clean merges do not make their model an author; a resolve
       git merge -q main || (echo 'export const both = 3' > lib/u.js && git add lib/u.js && git commit -qm resolve ${by('Opus 5.6')}) && git push -q`)
   refuses(['merge', '1'], /that model wrote the code/)
 })
+
+test('from a subdirectory: authors and stale reviews are still seen', () => {
+  const docs = join(dir, 'docs')
+  pr('lib/u.js', 'Sonnet 5.6')
+  sh(`echo more >> docs/a.md && git commit -qam docs -m 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>' && git push -q`)
+  assert.match(vstack(['review', '1', '--by', SONNET, '--sha', 'HEAD', '--verdict', 'pass', '--notes', 'x'], docs).out, /wrote this code/)
+  review(FABLE)
+  assert.ok(vstack(['merge', '1', '--check'], docs).ok)
+  sh('echo "export const w = 1" >> lib/u.js && git commit -qam more && git push -q')
+  assert.match(vstack(['merge', '1', '--check'], docs).out, /stale/)
+})

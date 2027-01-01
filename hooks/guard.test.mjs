@@ -78,20 +78,23 @@ test('force pushes', () => {
 test('code reaches main only through a PR', () => {
   sh('git switch -q feat && echo b >> a.js && git commit -qam code && git switch -qc notes main && echo b >> a.md && git commit -qam docs && git switch -q main')
   for (const c of ['git merge feat && git push origin main', 'git merge --ff-only feat && git push', 'git push origin feat:main', 'git push origin feat:refs/heads/main', 'git cherry-pick feat && git push',
-    'git rebase feat && git push', 'git reset --hard feat && git push', 'git switch feat && git push origin HEAD:main', 'git switch feat && git switch main && git merge feat && git push']) blocks(c, /code on `main`[\s\S]*a\.js/)
+    'git rebase feat && git push', 'git reset --hard feat && git push', 'git reset feat && git push', 'git reset --mixed feat && git push', 'git cherry-pick -x feat && git push', 'git cherry-pick -s feat && git push',
+    'git cherry-pick main..feat && git push', 'git rebase feat main && git push', 'git rebase -x true feat main && git push', 'git merge -m feat feat && git push', 'git merge -s ort -m "x y" feat && git push', 'git switch feat && git push origin HEAD:main', 'git switch feat && git switch main && git merge feat && git push']) blocks(c, /code on `main`[\s\S]*a\.js/)
   for (const c of ['git merge notes && git push origin main', 'git push origin notes:main', 'git cherry-pick notes && git push', 'git push origin feat', 'git switch feat && git merge main && git push',
     'git merge feat && VSTACK_ALLOW_MAIN=1 git push', 'git push -n origin feat:main', 'git push origin main', 'git pull origin main && git push']) silent(c)
   for (const c of ['git merge -m "add notes" notes && git push', 'git reset a.js && git push', 'git rebase main feat && git push', 'git fetch && git merge origin/main && git push', 'git pull && git push', 'git merge v9 && git push origin feat']) silent(c)
   // A branch pushed from another clone, which this one has not fetched.
   sh('git clone -q .git/o.git .git/two && cd .git/two && git switch -qc feat2 && echo c > c.js && git add c.js && git -c user.name=t -c user.email=t@example.com commit -qm c && git push -q origin feat2')
-  for (const c of ['git pull -q --no-rebase --no-edit origin feat2 && git push -q origin main', 'git fetch origin feat2 && git merge origin/feat2 && git push', 'git fetch origin feat2 && git merge FETCH_HEAD && git push',
+  for (const c of ['git pull -q --no-rebase --no-edit origin feat2 && git push -q origin main', 'git fetch origin feat2 && git merge origin/feat2 && git push', 'git fetch origin feat2 && git merge FETCH_HEAD && git push', 'git fetch origin feat2 && git reset origin/feat2 && git push',
     'git merge origin/feat2 && git push', 'git fetch && git push origin origin/feat2:main']) blocks(c, /Push in a separate command/)
   sh('git switch -q --track -c wip origin/main && echo w >> a.js && git commit -qam w && git config push.default upstream')
   blocks('git push', /code on `main`/)
   sh('git config --unset push.default')
   silent('git push')
   sh('git switch -q main')
-  sh('git merge -q feat')
+  sh('git merge -q feat && git switch -q notes && git config push.default matching')
+  blocks('git push', /code on `main`/)
+  sh('git config --unset push.default && git switch -q main')
   for (const c of ['git push', 'git push origin HEAD', 'git push --all', 'git push origin main feat']) blocks(c, /code on `main`/)
   silent('git push origin feat')
 })
